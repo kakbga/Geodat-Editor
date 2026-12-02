@@ -401,6 +401,7 @@ APP_VERSION = "2.7.5"
 ```
 src\                    运行时的代码（打包后进 app\_internal）
   app.py                入口：--serve / --install / --uninstall / --browser
+  version.py            版本号唯一来源（APP_VERSION）
   server.py             本地 HTTP API + 静态托管
   core\                 解析与导出（geosite / geoip / MRS / 文本 / YAML）
     protobuf.py         protobuf 编解码
@@ -438,7 +439,7 @@ pwsh build/build.ps1 -WithNsisInstaller
 ```
 
 构建顺序：PyInstaller（onedir）→ `csc` 编译宿主与卸载程序 → 便携版 ZIP → NSIS 安装包。
-版本号只在 `src/app.py` 的 `APP_VERSION` 一处维护，构建脚本和 NSIS 都从这里读。
+版本号只在 `src/version.py` 的 `APP_VERSION` 一处维护，构建脚本和 NSIS 都从这里读。
 只要安装包、不要便携版时加 `-SkipZip`：`pwsh build/build.ps1 -Clean -WithNsisInstaller -SkipZip`。
 `makensis` 的查找顺序：`RULEFORGE_MAKENSIS` → `tools/nsis` → PATH → 安装目录；
 找不到就跳过安装包，只出便携版。

@@ -161,7 +161,9 @@ Write-Host "   -> $AppDir\uninstall.exe"
 
 Copy-Item (Join-Path $Root 'build\install.ps1') (Join-Path $AppDir 'install.ps1') -Force
 [System.IO.File]::WriteAllText((Join-Path $AppDir 'version.txt'), $Version, [System.Text.UTF8Encoding]::new($false))
-Copy-Item (Join-Path $Root 'build\README.txt') (Join-Path $AppDir 'README.txt') -Force
+$readmeText = Get-Content -LiteralPath (Join-Path $Root 'build\README.txt') -Raw
+$readmeText = $readmeText.Replace('@VERSION@', $Version)
+[System.IO.File]::WriteAllText((Join-Path $AppDir 'README.txt'), $readmeText, [System.Text.UTF8Encoding]::new($false))
 $installCmd = "@echo off`r`ncd /d `"%~dp0`"`r`necho Installing RuleForge (a UAC prompt asks for Program Files; declining installs for the current user only)...`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0install.ps1`" -AllUsers %*`r`nif errorlevel 1 pause`r`n"
 $uninstallCmd = "@echo off`r`ncd /d `"%~dp0`"`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0install.ps1`" -Uninstall %*`r`nif errorlevel 1 pause`r`n"
 [System.IO.File]::WriteAllText((Join-Path $AppDir 'install.cmd'), $installCmd, [System.Text.Encoding]::ASCII)

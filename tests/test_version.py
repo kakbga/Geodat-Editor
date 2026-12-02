@@ -66,6 +66,12 @@ def main():
     check("build.ps1 generates version_info", "version_info.txt" in build_ps1)
     check("build.ps1 stamps version.txt", "version.txt" in build_ps1)
 
+    packaged_readme = read("build/README.txt")
+    check("packaged README uses the @VERSION@ placeholder", "@VERSION@" in packaged_readme)
+    check("packaged README has no literal version",
+          not re.search(r"(?<![\d.])\d+\.\d+\.\d+(?![\d.])", packaged_readme))
+    check("build.ps1 stamps the packaged README", "readmeText.Replace('@VERSION@', $Version)" in build_ps1)
+
     workflow = read(".github/workflows/build.yml")
     check("CI reads src/version.py", "src/version.py" in workflow)
 
