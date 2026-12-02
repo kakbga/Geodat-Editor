@@ -471,8 +471,8 @@ def clash_rule_for(entry: dict) -> str:
         line = _pattern_token(value)
     elif etype == "cidr":
         line = f"{entry.get('token') or ('IP-CIDR6' if ':' in value else 'IP-CIDR')},{value}"
-    elif etype in ("domain", "full", "keyword", "regexp", "dotless", "wildcard"):
-        line = _atom_token(etype, value)
+    elif etype in ("domain", "domain2", "full", "keyword", "regexp", "dotless", "wildcard"):
+        line = _atom_token("domain" if etype == "domain2" else etype, value)
     else:
         token = entry.get("token") or meta.get("token")
         line = f"{token},{value}" if token else value

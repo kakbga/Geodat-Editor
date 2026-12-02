@@ -133,6 +133,44 @@ def main():
     check("text bundle merges", len(lines) == 3 and any("apple.com" in line for line in lines),
           str(lines))
 
+
+    # --- every exporter either carries a rule faithfully or skips it ---------
+    mixed_entries = [
+        {"type": "domain", "value": "a.com"},
+        {"type": "domain2", "value": "d2.com"},
+        {"type": "full", "value": "b.com"},
+        {"type": "keyword", "value": "kw"},
+        {"type": "regexp", "value": "^r$"},
+        {"type": "wildcard", "value": "*.w.com"},
+        {"type": "pattern", "value": "+.p.com"},
+        {"type": "cidr", "value": "10.0.0.0/8"},
+        {"type": "geoip", "value": "CN"},
+        {"type": "port", "value": "443"},
+    ]
+    mixed = docmod.from_loaded({"name": "t.txt", "kind": "geosite", "format": "txt",
+                                "categories": [{"name": "c", "entries": mixed_entries}]})
+
+    geosite_txt = mixed.export("txt")
+    body = geosite_txt["bytes"].decode()
+    check("geosite text keeps L1 only",
+          "domain:a.com" in body and "cidr:10.0.0.0/8" in body and "GEOIP" not in body
+          and "domain:CN" not in body, body.replace("\n", " | ")[:80])
+    check("geosite text warns about skips", any("2 条规则" in w for w in geosite_txt["warnings"]),
+          str(geosite_txt["warnings"]))
+
+    clash_list = mixed.export("list")
+    body = clash_list["bytes"].decode()
+    check("clash list renders domain2 as suffix",
+          "DOMAIN-SUFFIX,d2.com" in body and "GEOIP,CN" in body, body.replace("\n", " | ")[:80])
+    check("clash list keeps everything", clash_list["warnings"] == [], str(clash_list["warnings"]))
+
+    values = mixed.export_for_client("txt", "domains")
+    body = values["bytes"].decode().strip()
+    check("value list keeps suffix + cidr only",
+          body.splitlines() == ["a.com", "d2.com", "10.0.0.0/8"], repr(body))
+    check("value list warns about the rest",
+          any("7 条规则" in w for w in values["warnings"]), str(values["warnings"]))
+
     print(f"\n{len(PASSED)} passed, {len(FAILED)} failed")
     return 1 if FAILED else 0
 

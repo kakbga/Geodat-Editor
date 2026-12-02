@@ -112,7 +112,7 @@ def detect_text_style(lines: list[str]) -> str:
         return "geosite"
     if clash_hits >= max(1, len(window) // 50):
         return "clash"
-    if ip_hits >= max(1, int(len(window) * 0.6)):
+    if ip_hits == len(window):
         return "cidr"
     return "domain"
 
@@ -214,6 +214,8 @@ def _geosite_line(entry: dict) -> str:
         line = "regexp:" + value
     elif etype == "dotless":
         line = "dotless:" + value
+    elif etype == "cidr":
+        line = "cidr:" + value
     else:
         line = "domain:" + value
     if attrs:
@@ -236,7 +238,16 @@ def _typed_line(entry: dict) -> str:
     return entry.get("value", "")
 
 
-def export_text(doc: dict, style: str | None = None) -> str:
+# what each plain-text dialect can express without losing meaning
+GEOSITE_TEXT_TYPES = {"domain", "domain2", "full", "keyword", "regexp", "dotless",
+                      "pattern", "wildcard", "cidr"}
+CLASH_TEXT_TYPES = {"domain", "domain2", "full", "keyword", "regexp", "dotless", "wildcard",
+                    "pattern", "cidr", "geosite", "geoip", "rule-set", "process",
+                    "port", "network", "logic", "rule"}
+
+
+def export_text(doc: dict, style: str | None = None,
+                warnings: list[str] | None = None) -> str:
     categories = doc["categories"]
     kind = doc.get("kind")
     if style is None:
@@ -250,9 +261,20 @@ def export_text(doc: dict, style: str | None = None) -> str:
             style = "cidr"
         else:
             style = "geosite"
-    lines = []
+    if style == "geosite":
+        allowed, target = GEOSITE_TEXT_TYPES, "geosite 文本"
+    elif style == "cidr":
+        allowed, target = {"cidr"}, "TXT"
+    else:
+        allowed, target = CLASH_TEXT_TYPES, "TXT"
+
+    lines, skipped = [], {}
     for cat in categories:
         for entry in cat["entries"]:
+            etype = entry.get("type")
+            if etype not in allowed:
+                skipped[label_of(etype)] = skipped.get(label_of(etype), 0) + 1
+                continue
             if style == "geosite":
                 line = _geosite_line(entry)
             elif style == "cidr":
@@ -265,6 +287,10 @@ def export_text(doc: dict, style: str | None = None) -> str:
                 line = _typed_line(entry)
             if line:
                 lines.append(line)
+            else:
+                skipped[label_of(etype)] = skipped.get(label_of(etype), 0) + 1
+    if warnings is not None and skipped:
+        warnings.extend(_skip_warnings(target, skipped))
     return "\n".join(lines) + ("\n" if lines else "")
 
 
@@ -325,8 +351,12 @@ def export_yaml(doc: dict) -> tuple[str, list[str]]:
     kind = doc.get("kind")
     warnings: list[str] = []
     lines = []
+    skipped: dict[str, int] = {}
     for cat in doc["categories"]:
         for entry in cat["entries"]:
+            if entry.get("type") not in CLASH_TEXT_TYPES:
+                skipped[label_of(entry.get("type"))] = skipped.get(label_of(entry.get("type")), 0) + 1
+                continue
             rule = model.clash_rule_for(entry)
             if not rule:
                 label = model.TYPE_META.get(entry.get("type"), {}).get("label", "?")
@@ -336,6 +366,7 @@ def export_yaml(doc: dict) -> tuple[str, list[str]]:
     text = "payload:\n" + "\n".join(lines) + ("\n" if lines else "")
     if not lines:
         raise TextError("没有可导出的内容")
+    warnings.extend(_skip_warnings("YAML", skipped))
     return text, warnings
 
 
@@ -355,14 +386,19 @@ def _yaml_scalar(value: str) -> str:
     return f'"{text}"'
 
 
-def export_list(doc: dict) -> str:
+def export_list(doc: dict, warnings: list[str] | None = None) -> str:
     """Clash-style rule lines (.list): DOMAIN-SUFFIX,x / DOMAIN,x / IP-CIDR,x."""
-    lines = []
+    lines, skipped = [], {}
     for cat in doc["categories"]:
         for entry in cat["entries"]:
+            etype = entry.get("type")
             line = _strip_bullet(model.clash_rule_for(entry))
-            if line:
+            if etype in CLASH_TEXT_TYPES and line:
                 lines.append(line)
+            else:
+                skipped[label_of(etype)] = skipped.get(label_of(etype), 0) + 1
+    if warnings is not None and skipped:
+        warnings.extend(_skip_warnings(".list", skipped))
     return "\n".join(lines) + ("\n" if lines else "")
 
 
@@ -459,12 +495,15 @@ def export_domains(doc: dict) -> tuple[str, list[str]]:
     for cat in doc["categories"]:
         for entry in cat["entries"]:
             etype = entry.get("type")
-            if etype not in ("domain", "domain2", "full", "pattern", "wildcard", "cidr"):
+            value = _strip_bullet(entry.get("value", ""))
+            # a bare value list only carries suffix domains and CIDRs; anything
+            # else (exact, wildcard, keyword, regex, references) would be read
+            # back as a different rule, so it is skipped instead
+            expressible = etype in ("domain", "domain2", "cidr")
+            if not expressible or not value:
                 skipped[label_of(etype)] = skipped.get(label_of(etype), 0) + 1
                 continue
-            value = _strip_bullet(entry.get("value", ""))
-            if value:
-                lines.append(value)
+            lines.append(value)
     return "\n".join(lines) + ("\n" if lines else ""), _skip_warnings("TXT", skipped)
 
 

@@ -247,10 +247,24 @@ YAML 结构不对、文本里没有能识别的规则等）。
 
 ### 跳过与提示
 
-目标格式装不下的规则会被跳过，并按类型报数量，例如：
+**原则：只写能忠实表达的规则，其余的跳过并计数提示。**
+
+| 格式 | 能表达 | 会跳过 |
+|---|---|---|
+| YAML（classical）/ `.list` | 全部 16 种（`DOMAIN2` 按后缀写出） | — |
+| `geosite.dat` / `geoip.dat` | L1 原子（wildcard 写成等价正则） | GEOSITE / GEOIP / RULE-SET / PROCESS / PORT / NETWORK / LOGIC / RULE |
+| `.mrs`（domain） | 域名后缀 / 精确 / 通配 | KEYWORD / REGEX / 引用 / IP |
+| `.mrs`（ipcidr） | IP 段 | 域名类 |
+| QX `.list` | host-suffix / host / host-keyword / host-regex / ip-cidr / geoip | WILDCARD / GEOSITE / RULE-SET / 等 |
+| Surge `.list` / `.conf` | 大写 token 家族 | DOTLESS / GEOSITE / NETWORK / PORT / 等 |
+| TXT 规则行 | 同 `.list` | — |
+| TXT 纯值列表 | **只有后缀域名 + IP 段**（裸值无法区分精确/通配） | 其余全部 |
+
+跳过时的提示形如：
 
 ```
 QuantumultX 无法表示 3 条规则，已跳过：GEOSITE×1, PROCESS×1, RULE×1
+TXT 无法表示 7 条规则，已跳过：DOMAIN×1, DOMAIN-KEYWORD×1, DOMAIN-REGEX×1, …
 ```
 
 导出另存为会弹系统保存对话框，默认目录是桌面。
@@ -432,7 +446,7 @@ dist\RuleForge_<版本>_x64-portable.zip   便携版
 | `test_core.py` | 30 | 编解码、文档编辑、检测、导出、性能 |
 | `test_types.py` | 61 | 16 种类型与 Clash/QX token 往返 |
 | `test_conversions.py` | 21 | 格式互转矩阵 |
-| `test_clients.py` | 26 | 按客户端导出、策略列 |
+| `test_clients.py` | 32 | 按客户端导出、策略列、跳过提示 |
 | `test_paste.py` | 60 | 批量粘贴矩阵、引号/注释/段头、裸值分类、指定类型、性能 |
 | `test_qx_list.py` | 11 | QuantumultX `.list` |
 | `test_strings.py` | 25 | 界面文案键一致性 |
@@ -441,7 +455,7 @@ dist\RuleForge_<版本>_x64-portable.zip   便携版
 | `test_roundtrip.py` | 8 | 往返自检工具本身、wildcard/正则等价 |
 | `verify_packaged.py` | 11 | 冻结版启动、样例解析、便携包安装/卸载 |
 
-全部通过（共 283 项检查）。单独跑：
+全部通过（共 289 项检查）。单独跑：
 
 ```powershell
 python tests\test_core.py

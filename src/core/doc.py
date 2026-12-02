@@ -624,15 +624,14 @@ class Document:
             if any(e.get("attrs") for e in entries):
                 count = sum(1 for e in entries if e.get("attrs"))
                 warnings.append(f".list 用 Clash 规则行表示，{count} 条的 @属性会丢失")
-            payload = textfmt.export_list(doc_view).encode("utf-8")
+            payload = textfmt.export_list(doc_view, warnings).encode("utf-8")
         elif fmt == "txt":
             style = {"geosite": "geosite", "rules": "clash", "ipcidr-set": "cidr"}.get(self.kind)
-            text = textfmt.export_text(doc_view, style=style)
+            text = textfmt.export_text(doc_view, style=style, warnings=warnings)
             payload = text.encode("utf-8")
         else:
-            text, skipped_types = textfmt.export_yaml(doc_view)
-            if skipped_types:
-                warnings.append(f"YAML 导出跳过 {len(skipped_types)} 条不支持的规则")
+            text, yaml_warnings = textfmt.export_yaml(doc_view)
+            warnings.extend(yaml_warnings)
             if any(e.get("attrs") for e in entries):
                 warnings.append("YAML payload 不保留 @属性，导入后会丢失")
             payload = text.encode("utf-8")
@@ -775,7 +774,7 @@ class Document:
                 text, skip_warnings = textfmt.export_domains(doc_view)
             else:
                 text, skip_warnings = None, []
-                payload = textfmt.export_list(doc_view).encode("utf-8")
+                payload = textfmt.export_list(doc_view, warnings).encode("utf-8")
                 text = None
             if text is not None:
                 payload = text.encode("utf-8")
