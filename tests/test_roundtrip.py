@@ -1,0 +1,83 @@
+"""Round-trip checker regression tests (fast, small inputs)."""
+import os
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, "src")
+PY = sys.executable
+CHECKER = os.path.join(ROOT, "tools", "roundtrip.py")
+
+PASSED, FAILED = [], []
+
+
+def check(name, ok, detail=""):
+    (PASSED if ok else FAILED).append(name)
+    print(f"{'PASS' if ok else 'FAIL'} {name}  {detail}")
+
+
+def run(*paths):
+    return subprocess.run([PY, CHECKER, *paths, "--quiet"],
+                          capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", cwd=ROOT, timeout=300)
+
+
+def sample_dir():
+    candidates = [os.environ.get("RULEFORGE_SAMPLES", ""),
+                  os.path.join(ROOT, "_samples"),
+                  os.path.join(ROOT, "shots")]
+    for path in candidates:
+        if path and os.path.isfile(os.path.join(path, "hongguo.list")):
+            return path
+    return ""
+
+
+def main():
+    work = tempfile.mkdtemp(prefix="rf-roundtrip-")
+
+    # a real QuantumultX list when the fixtures are around, otherwise a local one
+    samples = sample_dir()
+    if samples:
+        qx = os.path.join(samples, "hongguo.list")
+    else:
+        qx = os.path.join(work, "hongguo.list")
+        with open(qx, "w", encoding="utf-8") as fh:
+            fh.write("HOST-SUFFIX, hongguoapp.com, REJECT\n"
+                     "HOST-KEYWORD, hongguo.ad, REJECT\n"
+                     "IP-CIDR, 10.0.0.0/8, no-resolve\n")
+    check("qx sample exists", os.path.isfile(qx), qx)
+    result = run(qx)
+    check("qx sample round-trips", result.returncode == 0, result.stdout.strip().splitlines()[-1:])
+    check("no BUG reported", "BUG" not in result.stdout, result.stdout.strip()[-120:])
+
+    # a file that mixes domains, keywords and CIDRs
+    mixed = os.path.join(work, "mixed.list")
+    with open(mixed, "w", encoding="utf-8") as fh:
+        fh.write("DOMAIN-SUFFIX,mixed-a.com\nDOMAIN-KEYWORD,mixedkw\nIP-CIDR,10.9.8.0/24,no-resolve\n")
+    result = run(mixed)
+    check("mixed sample round-trips", result.returncode == 0, result.stdout.strip()[-120:])
+
+    # a plain value list mixing domains and IPs must not lose the IPs
+    plain = os.path.join(work, "plain.txt")
+    with open(plain, "w", encoding="utf-8") as fh:
+        fh.write("alpha.com\nbeta.com\n10.20.30.0/24\n")
+    result = run(plain)
+    check("plain value list keeps IPs", result.returncode == 0, result.stdout.strip()[-140:])
+
+    for name in os.listdir(work):
+        try:
+            os.remove(os.path.join(work, name))
+        except OSError:
+            pass
+    try:
+        os.rmdir(work)
+    except OSError:
+        pass
+
+    print(f"\n{len(PASSED)} passed, {len(FAILED)} failed")
+    return 1 if FAILED else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

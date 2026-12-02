@@ -38,7 +38,7 @@
   - [目录结构](#目录结构)
   - [本地构建](#本地构建)
   - [GitHub Actions](#github-actions)
-  - [测试（本地）](#测试)
+  - [测试](#测试)
   - [往返自检](#往返自检)
   - [技术实现](#技术实现)
 - [已知限制](#已知限制)
@@ -374,10 +374,10 @@ src\                    运行时的代码（打包后进 app\_internal）
     clients.py          客户端与导出格式表
   web\                  界面：index.html / app.js / style.css / strings.js / icon.png
 build\                  构建：build.ps1、host.cs（原生宿主）、uninstall.cs、installer.nsi、install.ps1
-tests\                  本地测试脚本（不随仓库发布，见「测试」）
+tests\                  测试（文件名统一 test_*.py）
 tools\                  roundtrip.py（往返自检）、check-rules.cmd、图标生成脚本
 assets\                 应用与安装包图标
-.github\workflows\      build.yml（GitHub Actions）
+.github\workflows\      build.yml（GitHub Actions：测试 + 打包 + 上传产物）
 RuleForge.spec          PyInstaller 配置
 requirements-build.txt  构建依赖清单
 ```
@@ -415,7 +415,7 @@ dist\RuleForge_<版本>_x64-portable.zip   便携版
 
 仓库自带 [`.github/workflows/build.yml`](.github/workflows/build.yml)，在 Windows 运行器上自动：
 
-装 Python 依赖 → 从 NuGet 拉 WebView2 SDK → 装 NSIS → 打包 → 上传产物。
+装 Python 依赖 → 从 NuGet 拉 WebView2 SDK → 装 NSIS → 跑全部测试 → 打包 → 上传产物。
 
 触发：推送 `main`、提交 PR、或手动 **Run workflow**（手动运行时可取消勾选「同时打包便携版 ZIP」，只出安装包）。产物在 Actions 的
 **Artifacts → RuleForge-<版本>-windows-x64**（例如 RuleForge-2.7.4-windows-x64）。
@@ -424,11 +424,8 @@ dist\RuleForge_<版本>_x64-portable.zip   便携版
 
 ### 测试
 
-测试脚本**只在本地保留，不随仓库发布**（`.gitignore` 里忽略了 `tests\`）。
-如果要把它们放到别的机器上跑，把整个 `tests\` 目录一起拷过去即可。
-
-脚本都以 `test_` 开头、自带 `main()`，失败时退出码非 0；这个前缀也是让
-`pytest` / `unittest discover` 能自动发现它们。
+`tests\` 下都是 `test_` 开头的独立脚本，自带 `main()`，失败时退出码非 0。
+加 `test_` 前缀是为了让 `pytest` / `unittest discover` / CI 的通配符能自动找到它们。
 
 | 脚本 | 检查项 | 覆盖 |
 |---|---|---|

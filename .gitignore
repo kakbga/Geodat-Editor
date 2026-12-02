@@ -415,6 +415,3 @@ _samples/
 build/work/
 build/webview2/
 *.nupkg
-
-# local-only test scripts (not published with the sources)
-tests/
