@@ -77,6 +77,23 @@ VSVersionInfo(
 $AppDir = Join-Path $Dist 'RuleForge'
 $ServerDir = Join-Path $Dist 'rfserver'
 
+function Find-Makensis {
+    if ($env:RULEFORGE_MAKENSIS -and (Test-Path $env:RULEFORGE_MAKENSIS)) {
+        return $env:RULEFORGE_MAKENSIS
+    }
+    $local = Join-Path $Root 'tools\nsis\nsis-3.13\makensis.exe'
+    if (Test-Path $local) { return $local }
+    $command = Get-Command makensis -ErrorAction SilentlyContinue
+    if ($command) { return $command.Source }
+    foreach ($base in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+        if (-not $base) { continue }
+        $candidate = Join-Path $base 'NSIS\makensis.exe'
+        if (Test-Path $candidate) { return $candidate }
+    }
+    return ''
+}
+$Nsis = Find-Makensis
+
 Write-Host "== RuleForge $Version build (native WebView2 host)" -ForegroundColor Cyan
 Write-Host "   root:   $Root"
 Write-Host "   python: $Python"
