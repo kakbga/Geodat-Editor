@@ -5,4 +5,4 @@ title, the PyInstaller version resource, the NSIS installer and the portable
 installer all read it from here.
 """
 
-APP_VERSION = "2.7.4"
+APP_VERSION = "2.7.5"
