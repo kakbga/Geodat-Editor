@@ -327,17 +327,40 @@ geoviewer/
 
 ## 从源码构建
 
-依赖：Python 3.13、Windows 10/11、WebView2 运行时（Win11 自带）。
+依赖：Python 3.13、Windows 10/11、WebView2 运行时（Win11 自带）、`.NET Framework 4.x` 的 `csc.exe`。
 
 ```powershell
-# 1) 安装依赖到 vendor/（不污染全局环境）
-python -m pip install --target vendor pyyaml zstandard pyinstaller
+# 1) 安装构建依赖（PyInstaller、PyYAML、zstandard）
+python -m pip install -r requirements-build.txt
 
-# 2) 打包 exe + 安装包
-pwsh build/build.ps1
+# 2) 准备 WebView2 SDK 的三个 DLL（任选其一）
+#    a. 放到 vendor/webview2sdk/
+#    b. 设置环境变量 RULEFORGE_WEBVIEW2=<目录>
+
+# 3) 打包 exe + 安装包
+pwsh build/build.ps1 -WithNsisInstaller
 ```
 
-`build/build.ps1` 会依次执行 PyInstaller（onedir）、NSIS（若 `tools/nsis` 存在）和便携版 ZIP 打包。
+构建脚本会依次执行 PyInstaller（onedir）、`csc` 编译原生宿主与卸载程序、便携版 ZIP 打包，
+以及 NSIS 安装包（`makensis` 优先取 `RULEFORGE_MAKENSIS`，其次 `tools/nsis`，最后 PATH / 安装目录）。
+
+### 用 GitHub Actions 构建（推荐）
+
+仓库自带 [`.github/workflows/build.yml`](.github/workflows/build.yml)，在 Windows 运行器上自动完成：
+装 Python 依赖 → 从 NuGet 拉 WebView2 SDK → 装 NSIS → 跑全部测试 → 打包 → 上传产物。
+
+触发方式：推送到 `main`、提交 Pull Request、或手动 `Run workflow`。
+
+产物在 Actions 运行的 **Artifacts → RuleForge-windows-x64**：
+
+```
+RuleForge_<版本>_x64-setup.exe      NSIS 安装包
+RuleForge_<版本>_x64-portable.zip   便携版
+```
+
+打 `v*` 标签（例如 `git tag v2.7.5 && git push origin v2.7.5`）时，还会自动把这两个文件附到
+GitHub Release 上。
+
 
 ## 往返自检（不用逐条测试）
 

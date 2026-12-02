@@ -4,6 +4,13 @@
 #   powershell -ExecutionPolicy Bypass -File build\build.ps1 -WithNsisInstaller
 #   powershell -ExecutionPolicy Bypass -File build\build.ps1 -Clean
 #
+# Build inputs can also come from the environment (used by CI):
+#   RULEFORGE_VENDOR     package dir with PyInstaller/PyYAML/zstandard (default: .\vendor)
+#   RULEFORGE_WEBVIEW2   dir with the three WebView2 DLLs        (default: %RULEFORGE_VENDOR%\webview2sdk)
+#   RULEFORGE_MAKENSIS   path to makensis.exe                    (default: .\tools\nsis\nsis-3.13\makensis.exe)
+#
+# When vendor\ is missing the build uses whatever is installed in the running
+# interpreter, so `pip install -r requirements-build.txt` is enough.
 param(
     [switch]$SkipZip,
     [switch]$WithNsisInstaller,
@@ -13,30 +20,50 @@ param(
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 $Python = (Get-Command python).Source
-$Vendor = Join-Path $Root 'vendor'
+$Vendor = if ($env:RULEFORGE_VENDOR) { $env:RULEFORGE_VENDOR } else { Join-Path $Root 'vendor' }
 $Dist = Join-Path $Root 'dist'
 $Work = Join-Path $Root 'build\work'
-$Nsis = Join-Path $Root 'tools\nsis\nsis-3.13\makensis.exe'
 $Csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-$Wv2 = Join-Path $Vendor 'webview2sdk'
+$Wv2 = if ($env:RULEFORGE_WEBVIEW2) { $env:RULEFORGE_WEBVIEW2 } else { Join-Path $Vendor 'webview2sdk' }
 $Version = '2.7.4'
 $AppDir = Join-Path $Dist 'RuleForge'
 $ServerDir = Join-Path $Dist 'rfserver'
 
+function Find-Makensis {
+    if ($env:RULEFORGE_MAKENSIS -and (Test-Path $env:RULEFORGE_MAKENSIS)) {
+        return $env:RULEFORGE_MAKENSIS
+    }
+    $local = Join-Path $Root 'tools\nsis\nsis-3.13\makensis.exe'
+    if (Test-Path $local) { return $local }
+    $command = Get-Command makensis -ErrorAction SilentlyContinue
+    if ($command) { return $command.Source }
+    foreach ($base in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+        if (-not $base) { continue }
+        $candidate = Join-Path $base 'NSIS\makensis.exe'
+        if (Test-Path $candidate) { return $candidate }
+    }
+    return ''
+}
+$Nsis = Find-Makensis
+
 Write-Host "== RuleForge $Version build (native WebView2 host)" -ForegroundColor Cyan
 Write-Host "   root:   $Root"
 Write-Host "   python: $Python"
+Write-Host "   vendor: $Vendor"
+Write-Host "   wv2:    $Wv2"
 
 if (-not (Test-Path $Vendor)) {
-    throw "vendor/ missing - run: $Python -m pip install --target vendor pyyaml zstandard pyinstaller"
+    Write-Host "   vendor/ not present - using the packages installed in the interpreter" -ForegroundColor Yellow
 }
 foreach ($tool in @($Csc, (Join-Path $Wv2 'Microsoft.Web.WebView2.Core.dll'),
                     (Join-Path $Wv2 'Microsoft.Web.WebView2.WinForms.dll'),
                     (Join-Path $Wv2 'WebView2Loader.dll'))) {
-    if (-not (Test-Path $tool)) { throw "missing build input: $tool" }
+    if (-not (Test-Path $tool)) {
+        throw "missing build input: $tool (set RULEFORGE_WEBVIEW2 to the WebView2 SDK folder)"
+    }
 }
 
-$env:PYTHONPATH = "$Root;$Vendor"
+$env:PYTHONPATH = "$Root$([IO.Path]::PathSeparator)$Vendor"
 $env:PYTHONIOENCODING = 'utf-8'
 
 if ($Clean) {
@@ -99,9 +126,10 @@ if (-not $SkipZip) {
     Write-Host "   -> $zip"
 }
 if ($WithNsisInstaller) {
-    if (-not (Test-Path $Nsis)) {
-        Write-Warning "NSIS not found at $Nsis"
+    if (-not $Nsis) {
+        Write-Warning "makensis not found - skipping the NSIS installer (portable zip is still produced)"
     } else {
+        Write-Host "   makensis: $Nsis"
         & $Nsis /V2 (Join-Path $Root 'build\installer.nsi')
         if ($LASTEXITCODE -ne 0) { throw "makensis failed ($LASTEXITCODE)" }
         Write-Host "   -> $(Join-Path $Dist "RuleForge_${Version}_x64-setup.exe")"

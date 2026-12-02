@@ -95,6 +95,7 @@ def check_file(path: str) -> dict:
 
             if (client, key) in RANGE_FORMATS:
                 try:
+                    back = detect.load_any(exported["bytes"], exported["filename"])
                     wanted_ranges = mrsmod._ranges_from_cidrs(
                         [e for cat in doc.categories for e in cat["entries"]
                          if e.get("type") == "cidr"])

@@ -1,0 +1,108 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-build.txt
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-build.txt
+
+      - name: Fetch WebView2 SDK (NuGet)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $index = Invoke-RestMethod 'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/index.json'
+          $version = ($index.versions | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' })[-1]
+          Write-Host "WebView2 SDK version: $version"
+          $pkg = Join-Path $env:RUNNER_TEMP 'webview2.nupkg'
+          $url = "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$version/microsoft.web.webview2.$version.nupkg"
+          Invoke-WebRequest $url -OutFile $pkg
+          $dir = Join-Path $env:RUNNER_TEMP 'webview2'
+          Expand-Archive $pkg -DestinationPath $dir -Force
+          $dest = Join-Path $env:GITHUB_WORKSPACE 'build\webview2'
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          $core = Get-ChildItem $dir -Recurse -Filter 'Microsoft.Web.WebView2.Core.dll' |
+                  Where-Object { $_.FullName -match 'net4' } | Select-Object -First 1
+          $winforms = Get-ChildItem $dir -Recurse -Filter 'Microsoft.Web.WebView2.WinForms.dll' |
+                      Where-Object { $_.FullName -match 'net4' } | Select-Object -First 1
+          $loader = Get-ChildItem $dir -Recurse -Filter 'WebView2Loader.dll' |
+                    Where-Object { $_.FullName -match '\\x64\\' } | Select-Object -First 1
+          foreach ($item in @($core, $winforms, $loader)) {
+            if (-not $item) { throw "WebView2 SDK is missing a required dll" }
+            Copy-Item $item.FullName $dest -Force
+            Write-Host "  $(Split-Path -Leaf $item.FullName)"
+          }
+          "RULEFORGE_WEBVIEW2=$dest" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          choco install nsis --yes --no-progress
+          $candidates = @((Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'),
+                          (Join-Path $env:ProgramFiles 'NSIS\makensis.exe'))
+          $nsis = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $nsis) { throw 'makensis.exe not found after installing NSIS' }
+          Write-Host "makensis: $nsis"
+          "RULEFORGE_MAKENSIS=$nsis" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Run tests
+        shell: pwsh
+        run: |
+          $failed = @()
+          Get-ChildItem tests -Filter 'test_*.py' | Sort-Object Name | ForEach-Object {
+            Write-Host "== $($_.Name)"
+            python $_.FullName
+            if ($LASTEXITCODE -ne 0) { $failed += $_.Name }
+          }
+          if ($failed.Count) { throw "failing tests: $($failed -join ', ')" }
+
+      - name: Build
+        shell: pwsh
+        run: ./build/build.ps1 -Clean -WithNsisInstaller
+
+      - name: Verify the packaged app
+        shell: pwsh
+        continue-on-error: true
+        run: python tests/verify_packaged.py
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: RuleForge-windows-x64
+          path: |
+            dist/RuleForge_*_x64-setup.exe
+            dist/RuleForge_*_x64-portable.zip
+          if-no-files-found: error
+
+      - name: Attach artifacts to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/RuleForge_*_x64-setup.exe
+            dist/RuleForge_*_x64-portable.zip

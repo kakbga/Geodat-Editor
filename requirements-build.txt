@@ -1,0 +1,7 @@
+# Python packages needed to build RuleForge (installed into the interpreter;
+# the optional vendor\ directory of a local checkout is not required).
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.10
+pefile==2024.8.26
+pyyaml==6.0.3
+zstandard==0.25.0
