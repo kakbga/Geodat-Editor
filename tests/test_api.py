@@ -6,6 +6,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -195,6 +196,7 @@ def main() -> int:
     BASE = f"http://127.0.0.1:{port}"
     env = dict(os.environ)
     env["PYTHONPATH"] = ROOT + os.pathsep + env.get("PYTHONPATH", "")
+    env["RULEFORGE_HOME"] = tempfile.mkdtemp(prefix="rf-api-home-")
     proc = subprocess.Popen([sys.executable, os.path.join(SRC, "app.py"), "--serve",
                              "--port", str(port)],
                             cwd=ROOT, env=env,

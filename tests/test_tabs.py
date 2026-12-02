@@ -4,6 +4,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -30,7 +31,7 @@ def main() -> int:
     base = f"http://127.0.0.1:{port}"
     env = dict(os.environ)
     env["PYTHONPATH"] = ROOT + os.pathsep + os.path.join(ROOT, "vendor")
-    env["RULEFORGE_HOME"] = os.path.join(ROOT, ".tmp", "tabs-home")
+    env["RULEFORGE_HOME"] = tempfile.mkdtemp(prefix="rf-tabs-home-")
     proc = subprocess.Popen([PY, os.path.join(SRC, "app.py"), "--serve", "--port", str(port)],
                             cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
