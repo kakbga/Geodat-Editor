@@ -128,6 +128,10 @@ RuleForge.exe --uninstall            卸载
 超过 30 MB 会先弹确认；超过 200 MB 直接拒绝。文件不认识时会说明原因（不是有效的 `.dat`、
 YAML 结构不对、文本里没有能识别的规则等）。
 
+文本类文件（`.txt` / `.list`）和粘贴用同一套清理规则：`#` / `//` 注释、YAML 的 `- ` 与引号、
+`payload:` / `rules:` 头部、`.conf` 的 `[Rule]` 段头都会被忽略——所以把 rule-provider 文件或
+`[Rule]` 段整段存成 `.txt` 也能正确读出。
+
 ### 编辑规则
 
 - **双击规则内容**：就地变成输入框，回车保存，Esc 取消
@@ -445,17 +449,17 @@ dist\RuleForge_<版本>_x64-portable.zip   便携版
 |---|---|---|
 | `test_core.py` | 30 | 编解码、文档编辑、检测、导出、性能 |
 | `test_types.py` | 61 | 16 种类型与 Clash/QX token 往返 |
-| `test_conversions.py` | 21 | 格式互转矩阵 |
+| `test_conversions.py` | 24 | 格式互转矩阵、文本文件噪音清理 |
 | `test_clients.py` | 32 | 按客户端导出、策略列、跳过提示 |
 | `test_paste.py` | 60 | 批量粘贴矩阵、引号/注释/段头、裸值分类、指定类型、性能 |
 | `test_qx_list.py` | 11 | QuantumultX `.list` |
 | `test_strings.py` | 25 | 界面文案键一致性 |
 | `test_tabs.py` | 9 | 多文件标签页 API |
 | `test_api.py` | 21 | HTTP 接口端到端（自带服务器） |
-| `test_roundtrip.py` | 8 | 往返自检工具本身、wildcard/正则等价 |
+| `test_roundtrip.py` | 11 | 往返自检、wildcard/正则/别名/MATCH 等价 |
 | `verify_packaged.py` | 11 | 冻结版启动、样例解析、便携包安装/卸载 |
 
-全部通过（共 289 项检查）。单独跑：
+全部通过（共 295 项检查）。单独跑：
 
 ```powershell
 python tests\test_core.py

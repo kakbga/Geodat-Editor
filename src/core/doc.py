@@ -301,31 +301,11 @@ class Document:
 
     # ------------------------------------------------------------- paste helpers
 
-    _YAML_HEADER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*\s*:$")
-    _SECTION_RE = re.compile(r"^\[.*\]$")
-
-    # ASCII and full-width quotes (copy/paste from web pages brings both)
-    _QUOTE_PAIRS = {'"': '"', "'": "'", "\u201c": "\u201d", "\u2018": "\u2019"}
-
-    @classmethod
-    def _strip_yaml_wrappers(cls, line: str) -> str:
-        """Remove YAML list bullets and quotes: `- "DOMAIN,x"` -> `DOMAIN,x`."""
-        line = line.strip()
-        while line.startswith("- "):
-            line = line[2:].strip()
-        while len(line) >= 2 and line[-1] == cls._QUOTE_PAIRS.get(line[0]):
-            line = line[1:-1].strip()
-        return line
-
-    @staticmethod
-    def _strip_inline_comment(line: str) -> str:
-        """Drop `# ...` / ` // ...` tails, but keep URLs (`https://...`) intact."""
-        line = line.strip().lstrip("\ufeff").strip()
-        for marker in (" #", "\t#", " //", "\t//"):
-            index = line.find(marker)
-            if index > 0:
-                line = line[:index].rstrip()
-        return line
+    # the line normalisation lives in textfmt so file parsing and pasting agree
+    _YAML_HEADER_RE = textfmt._YAML_HEADER_RE
+    _SECTION_RE = textfmt._SECTION_RE
+    _strip_yaml_wrappers = staticmethod(textfmt.strip_yaml_wrappers)
+    _strip_inline_comment = staticmethod(textfmt.strip_inline_comment)
 
     def _bare_entry(self, line: str) -> dict:
         """Classify a bare value using the document's own dialect."""
@@ -723,9 +703,8 @@ class Document:
 
         if client == "mihomo":
             if fmt == "yaml-classical":
-                text, skipped = textfmt.export_yaml(doc_view)
-                if skipped:
-                    warnings.append(f"YAML 跳过 {len(skipped)} 条不支持的规则")
+                text, yaml_warnings = textfmt.export_yaml(doc_view)
+                warnings.extend(yaml_warnings)
                 if any(e.get("attrs") for e in entries):
                     warnings.append("YAML payload 不保留 @属性，导入后会丢失")
                 payload = text.encode("utf-8")

@@ -71,6 +71,18 @@ def canonical(entry: dict) -> tuple:
         if value.startswith("*."):
             return ("wildcard", value[2:])
         return ("full", value)
+    if etype == "rule":
+        # Surge writes MATCH as FINAL; the meaning is identical
+        head, sep, rest = value.partition(",")
+        if head.strip() == "match":
+            value = "final" + sep + rest
+        return ("rule", value)
+    if etype == "domain2":
+        # alias of the suffix type
+        return ("domain", value)
+    if etype == "dotless":
+        # written as the regexp ^value$ (a hostname without dots)
+        return ("regexp", "^" + value + "$")
     if etype == "wildcard":
         return ("wildcard", value[2:] if value.startswith("*.") else value)
     if etype == "regexp":

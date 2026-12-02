@@ -40,13 +40,42 @@ def _strip_comment(line: str) -> str:
     return line
 
 
+_QUOTE_PAIRS = {'"': '"', "'": "'", "“": "”", "‘": "’"}
+_YAML_HEADER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*\s*:$")
+_SECTION_RE = re.compile(r"^\[.*\]$")
+
+
+def strip_inline_comment(line: str) -> str:
+    """Drop `# ...` / ` // ...` tails, but keep URLs (`https://...`) intact."""
+    line = line.strip().lstrip("\ufeff").strip()
+    for marker in (" #", "\t#", " //", "\t//"):
+        index = line.find(marker)
+        if index > 0:
+            line = line[:index].rstrip()
+    return line
+
+
+def strip_yaml_wrappers(line: str) -> str:
+    """Remove YAML list bullets and quotes: `- "DOMAIN,x"` -> `DOMAIN,x`."""
+    line = line.strip()
+    while line.startswith("- "):
+        line = line[2:].strip()
+    while len(line) >= 2 and line[-1] == _QUOTE_PAIRS.get(line[0]):
+        line = line[1:-1].strip()
+    return line
+
+
 def split_lines(text: str) -> list[str]:
     text = text.lstrip("\ufeff")
     out = []
     for raw in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        line = _strip_comment(raw).strip()
-        if line:
-            out.append(line)
+        line = strip_inline_comment(raw)
+        if not line or line.startswith(("#", "//")):
+            continue
+        line = strip_yaml_wrappers(line)
+        if not line or _YAML_HEADER_RE.match(line) or _SECTION_RE.match(line):
+            continue
+        out.append(line)
     return out
 
 

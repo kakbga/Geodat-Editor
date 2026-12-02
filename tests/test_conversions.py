@@ -175,6 +175,24 @@ def main():
     for fmt in ("txt", "list", "yaml"):
         text = source.export(fmt)["bytes"].decode("utf-8")
         check(f"no category header in {fmt}", "# " not in text, text.splitlines()[0] if text else "")
+    # text files that are really YAML payload blocks / conf sections
+    from core import detect
+
+    payload_text = 'payload:\n  - "DOMAIN-SUFFIX,py.com"\n  - "DOMAIN-KEYWORD,pykw"\n'
+    loaded = detect.load_any(payload_text.encode(), "pasted.txt")
+    got = [(e["type"], e["value"]) for c in loaded["categories"] for e in c["entries"]]
+    check("text file with yaml payload", got == [("domain", "py.com"), ("keyword", "pykw")], str(got))
+
+    section_text = "[Rule]\nDOMAIN-SUFFIX,conf.com\n# note\nDOMAIN,exact.net\n"
+    loaded = detect.load_any(section_text.encode(), "ruleset.txt")
+    got = [(e["type"], e["value"]) for c in loaded["categories"] for e in c["entries"]]
+    check("text file with conf section", got == [("domain", "conf.com"), ("full", "exact.net")], str(got))
+
+    bullet_text = "- a.com\n- \'b.com\'\n"
+    loaded = detect.load_any(bullet_text.encode(), "bullets.txt")
+    got = [(e["type"], e["value"]) for c in loaded["categories"] for e in c["entries"]]
+    check("text file with yaml bullets", got == [("domain", "a.com"), ("domain", "b.com")], str(got))
+
     print(f"\n{len(PASSED)} passed, {len(FAILED)} failed")
     if FAILED:
         print("failed:", ", ".join(FAILED))

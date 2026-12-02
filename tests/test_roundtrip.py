@@ -50,6 +50,14 @@ def canonical_checks():
     check("ordinary regex stays distinct", canonical(plain_regex) != canonical(wildcard),
           str(canonical(plain_regex)))
 
+    check("domain2 equals suffix", canonical({"type": "domain2", "value": "x.com"})
+          == canonical({"type": "domain", "value": "x.com"}), "")
+    check("dotless equals its regexp", canonical({"type": "dotless", "value": "lan"})
+          == canonical({"type": "regexp", "value": "^lan$"}), "")
+    check("MATCH equals FINAL", canonical({"type": "rule", "value": "MATCH,DIRECT"})
+          == canonical({"type": "rule", "value": "FINAL,DIRECT"}), "")
+
+
 
 def main():
     canonical_checks()
