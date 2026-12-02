@@ -6,7 +6,7 @@
 规则文件编辑器：解析、编辑并导出 **V2Ray geosite/geoip `.dat`**、**Mihomo `.mrs`**、**纯文本**和
 **YAML** 规则文件。界面用 WebView2 显示，壳是原生窗口（不是浏览器标签页）。
 
-![图标](assets/icon-check.png)
+<img src="assets/screenshot.png" alt="RuleForge 界面" width="760">
 
 > RuleForge 只产出**规则集文件**，策略写在主配置里（见[策略列](#策略列proxy--direct)）。
 
