@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RuleForge 2.7.4</title>
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-logo" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 3 7v10l9 5 9-5V7l-9-5Zm0 2.3 6.6 3.7L12 11.7 5.4 8 12 4.3ZM5 9.8l6 3.4v6.6l-6-3.3V9.8Zm8 10v-6.6l6-3.4v6.7l-6 3.3Z"/></symbol>
+    <symbol id="i-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></symbol>
+    <symbol id="i-new" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></symbol>
+    <symbol id="i-export" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m4 20 4-1 11-11-3-3L5 16l-1 4Z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m14 6-6 6 6 6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m10 6 6 6-6 6"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+  </defs>
+</svg>
+
+<div id="bar"></div>
+
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo"><img src="/icon.png" alt=""></span>
+      RuleForge
+      <span class="ver" id="appVer">2.7.4</span>
+    </div>
+
+    <div class="fileinfo" id="fileInfo" hidden>
+      <span class="dirty-dot" id="dirtyDot" hidden title="有未导出的修改" data-t-title="A5"></span>
+      <span class="name" id="fileName">—</span>
+      <span class="badge" id="fileKind">—</span>
+      <span class="badge ghost" id="fileFormat">—</span>
+    </div>
+
+    <div class="spacer"></div>
+
+    <div class="topactions">
+      <button class="btn" id="btnOpen"><svg><use href="#i-open"/></svg><span data-t="A1">打开</span></button>
+      <button class="btn" id="btnNew"><svg><use href="#i-new"/></svg><span data-t="A2">创建</span></button>
+      <button class="btn" id="btnUrl"><svg><use href="#i-link"/></svg>URL</button>
+      <button class="btn primary" id="btnExport" disabled><svg><use href="#i-export"/></svg><span data-t="A3">导出</span></button>
+      <button class="btn icon" id="btnClose" title="关闭文件" data-t-title="A4" disabled><svg><use href="#i-close"/></svg></button>
+    </div>
+  </header>
+
+  <div class="tabbar collapsed" id="tabBar">
+    <div class="tabs" id="tabs"></div>
+    <button class="tabadd" id="tabAdd" title="打开文件（新标签页）">＋</button>
+  </div>
+
+  <main class="body">
+    <aside class="sidebar">
+      <div class="side-head">
+        <h2 data-t="C1">分类</h2>
+        <span class="side-count" id="catCount">0</span>
+        <button class="btn icon sm" id="btnAddCat" title="新增分类" data-t-title="C3" disabled><svg><use href="#i-new"/></svg></button>
+      </div>
+      <input class="search" id="catSearch" placeholder="搜索分类名" data-t-ph="C2" autocomplete="off" spellcheck="false">
+      <div class="catbulk" id="catBulk" hidden>
+        <span id="catBulkInfo">已选 0 个分类</span>
+        <button class="btn sm" id="catBulkExport">打包导出</button>
+        <button class="btn sm ghost" id="catBulkClear">清空</button>
+      </div>
+      <div class="cat-list" id="catList"></div>
+    </aside>
+
+    <section class="content">
+      <div class="view" id="viewEmpty">
+        <div class="hero">
+          <h1 data-t="B1">规则文件编辑器</h1>
+          <p data-t="B2">高性能 GeoSite/GeoIP 文件查看器，基于 Python 与 WebView2 构建。</p>
+
+          <div class="dropzone" id="heroDrop">
+            <div class="big" data-t="B3">把文件拖到这里</div>
+            <div class="sub" data-t="B4">支持 .dat · .mrs · .txt · .list · .yaml / 单个文件，最大 200 MB</div>
+            <div class="quick">
+              <button class="btn" id="heroOpen"><svg><use href="#i-open"/></svg><span data-t="B5">选择文件</span></button>
+              <button class="btn" id="heroNew"><svg><use href="#i-new"/></svg><span data-t="B6">创建文件</span></button>
+              <button class="btn ghost" id="heroUrl"><svg><use href="#i-link"/></svg><span data-t="B7">从 URL 加载</span></button>
+            </div>
+          </div>
+
+          <div class="quick-grid">
+            <button class="quick-card" data-quick="geosite"><span class="qk" data-t="B8">创建 geosite.dat</span><span class="qd" data-t="B9">域名规则集，空文件</span></button>
+            <button class="quick-card" data-quick="geoip"><span class="qk" data-t="B10">创建 geoip.dat</span><span class="qd" data-t="B11">IP 段规则集，空文件</span></button>
+            <button class="quick-card" data-quick="rules"><span class="qk" data-t="B12">创建规则列表</span><span class="qd" data-t="B13">Clash 规则行，.txt</span></button>
+            <button class="quick-card accent" data-quick="demo"><span class="qk" data-t="B14">加载示例数据</span><span class="qd" data-t="B15">先看看能做什么</span></button>
+          </div>
+
+          <div class="hero-formats" data-t="B18">支持导出：Mihomo / Meta · v2rayN / Xray · QuantumultX · Surge / Shadowrocket · TXT</div>
+        </div>
+      </div>
+
+      <div class="view" id="viewDoc" hidden>
+        <div class="content-head">
+          <div class="crumbs">
+            <span class="chip" id="curCatName">—</span>
+            <span class="muted" id="curCatStats"></span>
+          </div>
+          <div class="tools">
+            <input class="search" id="ruleSearch" placeholder="搜索规则…（Ctrl+F）" data-t-ph="D1" autocomplete="off" spellcheck="false">
+            <button class="btn" id="btnLookup" title="输入域名或 IP，查找哪些规则会命中" data-t-title="D3" data-t="D2">反查</button>
+            <select class="select" id="pageSize" title="每页条数">
+              <option value="50">50 / 页</option>
+              <option value="100">100 / 页</option>
+              <option value="200">200 / 页</option>
+              <option value="500">500 / 页</option>
+              <option value="1000">1000 / 页</option>
+            </select>
+            <button class="btn" id="btnAddRule"><svg><use href="#i-new"/></svg><span data-t="D4">新增规则</span></button>
+            <button class="btn" id="btnPaste"><span data-t="D5">批量粘贴</span></button>
+          </div>
+        </div>
+
+        <div class="selbar" id="selBar" hidden>
+          <span id="selInfo">已选 0 条</span>
+          <button class="btn sm" id="btnCopySel" data-t="D10">复制（Ctrl+C）</button>
+          <button class="btn sm" id="btnCopyRules" data-t="D19">复制规则行</button>
+          <button class="btn sm danger" id="btnDelSel" data-t="D11">删除选中</button>
+          <button class="btn sm ghost" id="btnClearSel" data-t="D12">取消选择</button>
+        </div>
+
+        <div class="tablewrap">
+          <table class="rules no-catcol" id="ruleTable">
+            <thead>
+              <tr>
+                <th class="sel"><input type="checkbox" id="selAll" title="全选本页" data-t-title="D9"></th>
+                <th class="idx">#</th>
+                <th class="typ" data-t="D6">类型</th>
+                <th class="val" data-t="D7">规则</th>
+                <th class="catcol" data-t="D16">分类</th>
+                <th class="att" data-t="D8">属性</th>
+                <th class="ops"></th>
+              </tr>
+            </thead>
+            <tbody id="ruleBody"></tbody>
+          </table>
+          <div id="rulesEmpty" class="empty-state" hidden></div>
+        </div>
+
+        <div class="pager">
+          <span class="info" id="pageInfo">0 条</span>
+          <div class="pages" id="pageButtons"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <span class="dot"></span><span id="statusState" data-t="E1">就绪</span>
+    <span class="sep">|</span><span id="statusDoc" data-t="E2">未打开文件</span>
+    <div class="right">
+      <span id="statusSel"></span>
+      <span data-t="E3">Ctrl+V 批量粘贴 · 双击名称/规则可直接编辑</span>
+    </div>
+  </footer>
+</div>
+
+<div id="dropOverlay"><div class="box" data-t="E4">松开鼠标以打开文件</div></div>
+<div id="modalRoot"></div>
+<div id="toasts"></div>
+<input type="file" id="filePicker" accept=".dat,.mrs,.txt,.list,.yaml,.yml,.bin" hidden>
+
+<script src="/strings.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
