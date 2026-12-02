@@ -132,7 +132,7 @@ if (-not $SkipZip) {
 }
 if ($WithNsisInstaller) {
     if (-not $Nsis) {
-        Write-Warning "makensis not found - skipping the NSIS installer (portable zip is still produced)"
+        throw "makensis not found - install NSIS or set RULEFORGE_MAKENSIS, or drop -WithNsisInstaller"
     } else {
         Write-Host "   makensis: $Nsis"
         & $Nsis /V2 "/DAPP_VERSION=$Version" (Join-Path $Root 'build\installer.nsi')

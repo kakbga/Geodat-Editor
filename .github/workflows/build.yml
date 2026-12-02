@@ -102,14 +102,12 @@ jobs:
       - name: Build
         shell: pwsh
         run: |
-          $arguments = @('-Clean', '-WithNsisInstaller')
-          $portable = '${{ inputs.portable }}'
-          if ($portable -eq 'false') {
+          if ('${{ inputs.portable }}' -eq 'false') {
             Write-Host 'portable ZIP disabled for this run'
-            $arguments += '-SkipZip'
+            ./build/build.ps1 -Clean -WithNsisInstaller -SkipZip
+          } else {
+            ./build/build.ps1 -Clean -WithNsisInstaller
           }
-          Write-Host "build arguments: $($arguments -join ' ')"
-          ./build/build.ps1 @arguments
 
       - name: Verify the packaged app
         shell: pwsh
