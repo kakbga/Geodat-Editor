@@ -438,10 +438,10 @@ dist\RuleForge_<版本>_x64-portable.zip   便携版
 | `test_strings.py` | 25 | 界面文案键一致性 |
 | `test_tabs.py` | 9 | 多文件标签页 API |
 | `test_api.py` | 21 | HTTP 接口端到端（自带服务器） |
-| `test_roundtrip.py` | 5 | 往返自检工具本身 |
+| `test_roundtrip.py` | 8 | 往返自检工具本身、wildcard/正则等价 |
 | `verify_packaged.py` | 11 | 冻结版启动、样例解析、便携包安装/卸载 |
 
-全部通过（共 280 项检查）。单独跑：
+全部通过（共 283 项检查）。单独跑：
 
 ```powershell
 python tests\test_core.py

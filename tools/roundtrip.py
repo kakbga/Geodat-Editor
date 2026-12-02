@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from collections import Counter
 
@@ -43,11 +44,24 @@ def collect(paths: list[str]) -> list[str]:
     return found
 
 
+# geosite .dat has no wildcard type, so a DOMAIN-WILDCARD is written as the
+# equivalent regexp `^[^.]+\.example\.com$`; recognise it when reading back
+WILDCARD_REGEX_RE = re.compile(r"^\^\[\^\.\]\+\\\.(.+)\$$")
+
+
+def _wildcard_from_regex(value: str) -> str | None:
+    match = WILDCARD_REGEX_RE.match(value)
+    if not match:
+        return None
+    return re.sub(r"\\(.)", r"\1", match.group(1))
+
+
 def canonical(entry: dict) -> tuple:
-    """Semantic identity across dialects.
+    r"""Semantic identity across dialects.
 
     mihomo domain-set patterns: `+.x` = suffix match, `*.x` = wildcard,
-    a bare value = exact match.
+    a bare value = exact match.  A wildcard stored in geosite .dat comes back
+    as the regexp `^[^.]+\.x$`, which means the same thing.
     """
     etype = entry.get("type")
     value = (entry.get("value") or "").lower()
@@ -57,6 +71,12 @@ def canonical(entry: dict) -> tuple:
         if value.startswith("*."):
             return ("wildcard", value[2:])
         return ("full", value)
+    if etype == "wildcard":
+        return ("wildcard", value[2:] if value.startswith("*.") else value)
+    if etype == "regexp":
+        base = _wildcard_from_regex(value)
+        if base is not None:
+            return ("wildcard", base)
     return (etype, value)
 
 

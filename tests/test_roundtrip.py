@@ -33,7 +33,26 @@ def sample_dir():
     return ""
 
 
+def canonical_checks():
+    sys.path.insert(0, ROOT)
+    sys.path.insert(0, os.path.join(ROOT, "src"))
+    from tools.roundtrip import canonical
+
+    wildcard = {"type": "wildcard", "value": "*.cdn.com"}
+    pattern = {"type": "pattern", "value": "*.cdn.com"}
+    regex = {"type": "regexp", "value": "^[^.]+\.cdn\.com$"}
+    plain_regex = {"type": "regexp", "value": "^a{1,2}$"}
+
+    check("wildcard == pattern", canonical(wildcard) == canonical(pattern),
+          f"{canonical(wildcard)} vs {canonical(pattern)}")
+    check("wildcard == DAT regex", canonical(wildcard) == canonical(regex),
+          f"{canonical(wildcard)} vs {canonical(regex)}")
+    check("ordinary regex stays distinct", canonical(plain_regex) != canonical(wildcard),
+          str(canonical(plain_regex)))
+
+
 def main():
+    canonical_checks()
     work = tempfile.mkdtemp(prefix="rf-roundtrip-")
 
     # a real QuantumultX list when the fixtures are around, otherwise a local one
