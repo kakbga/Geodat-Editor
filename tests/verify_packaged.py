@@ -14,6 +14,7 @@ SAMPLES = os.environ.get("RULEFORGE_SAMPLES",
                          os.path.join(os.path.dirname(ROOT), "_samples"))
 EXE = os.path.join(ROOT, "dist", "RuleForge", "app", "rfserver.exe")
 SETUPS = sorted(glob.glob(os.path.join(ROOT, "dist", "RuleForge_*_x64-setup.exe")))
+EXPECT_PORTABLE = os.environ.get("RULEFORGE_EXPECT_PORTABLE", "1").lower() not in ("0", "false", "no")
 SETUP = SETUPS[-1] if SETUPS else ""
 PKGDIR = os.path.join(os.environ.get("TEMP", ROOT), "rf-verify-pkg")
 TESTDIR = os.path.join(os.environ.get("TEMP", ROOT), "rf-verify-install")
@@ -100,7 +101,11 @@ def main() -> int:
         if os.path.isdir(path):
             shutil.rmtree(path, ignore_errors=True)
     zips = sorted(glob.glob(os.path.join(ROOT, "dist", "RuleForge_*_x64-portable.zip")))
-    check("portable zip exists", bool(zips), os.path.basename(zips[-1]) if zips else "")
+    if not EXPECT_PORTABLE:
+        print("SKIP portable package (portable ZIP disabled for this run)")
+        zips = []
+    else:
+        check("portable zip exists", bool(zips), os.path.basename(zips[-1]) if zips else "")
     if zips:
         import zipfile
         with zipfile.ZipFile(zips[-1]) as archive:

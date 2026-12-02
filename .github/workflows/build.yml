@@ -111,7 +111,8 @@ jobs:
 
       - name: Verify the packaged app
         shell: pwsh
-        continue-on-error: true
+        env:
+          RULEFORGE_EXPECT_PORTABLE: ${{ inputs.portable == 'false' && '0' || '1' }}
         run: python tests/verify_packaged.py
 
       - name: Upload artifacts
