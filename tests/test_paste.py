@@ -130,7 +130,7 @@ def main():
           repr(rules["text"]))
     check("copy whole category", copy_doc.copy_text(cat_index=0)["count"] == 3)
     check("copy respects query", copy_doc.copy_text(cat_index=0, query="apple")["count"] == 2)
-    check("copy limit is 200000", copy_doc.COPY_LIMIT == 200000, str(copy_doc.COPY_LIMIT))
+    check("copy limit is 500000", copy_doc.COPY_LIMIT == 500000, str(copy_doc.COPY_LIMIT))
 
     # paste presets: one per exported text format
     cases = [

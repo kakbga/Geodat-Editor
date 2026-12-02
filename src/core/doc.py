@@ -446,7 +446,7 @@ class Document:
         "cidr": "cidr",
     }
 
-    COPY_LIMIT = 200000
+    COPY_LIMIT = 500000
 
     def copy_text(self, cat_index=None, indices=None, query: str = "",
                   mode: str = "values", limit: int = COPY_LIMIT) -> dict:
