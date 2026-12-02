@@ -9,6 +9,7 @@ import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, "src")
 PY = sys.executable
 PASSED, FAILED = [], []
 
@@ -30,7 +31,7 @@ def main() -> int:
     env = dict(os.environ)
     env["PYTHONPATH"] = ROOT + os.pathsep + os.path.join(ROOT, "vendor")
     env["RULEFORGE_HOME"] = os.path.join(ROOT, ".tmp", "tabs-home")
-    proc = subprocess.Popen([PY, os.path.join(ROOT, "app.py"), "--serve", "--port", str(port)],
+    proc = subprocess.Popen([PY, os.path.join(SRC, "app.py"), "--serve", "--port", str(port)],
                             cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(60):

@@ -133,7 +133,7 @@ RuleForge.exe --browser              # 用默认浏览器打开
 
 ## 界面文案
 
-所有界面文字集中在 [`web/strings.js`](web/strings.js)，改成 `键: '文字'` 即可，键名（A1、B2…）不要动：
+所有界面文字集中在 [`src/web/strings.js`](src/web/strings.js)，改成 `键: '文字'` 即可，键名（A1、B2…）不要动：
 
 ```js
 B1: '规则文件编辑器',
@@ -311,18 +311,38 @@ RuleForge/
 → 等 `/api/health` 就绪 → 在 WebView2 里加载界面。关窗时宿主结束服务进程；宿主被强杀时，
 Job Object（`KILL_ON_JOB_CLOSE`）保证服务进程一并退出，不会留下后台残留。
 
-源码目录（开发用）：
+源码目录见下节「目录结构」。
+
+## 目录结构
 
 ```
-geoviewer/
-├── app.py                 # 本地服务入口（--serve / --install / --uninstall）
-├── server.py              # REST API + 静态资源
-├── core/                  # protobuf、geodat、mrs、textfmt、model、detect、doc
-├── web/                   # 前端（HTML/CSS/JS，无构建步骤）
-├── build/host.cs          # 原生 WebView2 宿主（csc 编译）
-├── build/build.ps1        # 打包脚本
-├── tests/                 # 15 项核心测试 + API 冒烟 + 打包验收
-└── tools/                 # 图标生成、NSIS 等
+src\                 运行时要用的代码（打包后进 app\_internal）
+  app.py              入口：--serve / --install / --uninstall / --browser
+  server.py           本地 HTTP API + 静态托管
+  core\               解析与导出（geosite/geoip/MRS/文本/YAML）
+  web\                界面：index.html / app.js / style.css / strings.js / icon.png
+build\                构建脚本：build.ps1、host.cs（原生宿主）、uninstall.cs、installer.nsi
+tests\                测试脚本，文件名统一 test_*.py（见下）
+tools\                roundtrip.py（往返自检）、check-rules.cmd、图标生成
+assets\               应用与安装包用的图标
+RuleForge.spec        PyInstaller 配置
+requirements-build.txt 构建依赖清单（CI 与本地通用）
+.github\workflows\   GitHub Actions：测试 + 打包 + 上传产物
+```
+
+## 关于 `test_` 前缀
+
+`tests\` 下的脚本都以 `test_` 开头，这是 Python 测试的通用约定，好处是：
+
+- `pytest tests\`、`python -m unittest discover` 能自动发现它们
+- 我们的 CI 用 `Get-ChildItem tests -Filter 'test_*.py'` 一次跑完所有测试
+- 一眼能看出「这是测试，不是运行时代码」
+
+每个脚本都是独立可执行的（自带 `main()`，失败时退出码非 0），所以也能单独跑：
+
+```powershell
+python tests\test_core.py
+python tests\test_api.py
 ```
 
 ## 从源码构建

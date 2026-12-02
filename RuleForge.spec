@@ -5,11 +5,11 @@ ROOT = os.path.abspath(SPECPATH)
 VENDOR = os.path.join(ROOT, "vendor")
 
 a = Analysis(
-    [os.path.join(ROOT, "app.py")],
-    pathex=[ROOT, VENDOR],
+    [os.path.join(ROOT, "src", "app.py")],
+    pathex=[os.path.join(ROOT, "src"), ROOT, VENDOR],
     binaries=[],
     datas=[
-        (os.path.join(ROOT, "web"), "web"),
+        (os.path.join(ROOT, "src", "web"), "web"),
         (os.path.join(ROOT, "assets", "ruleforge.ico"), "assets"),
     ],
     hiddenimports=[

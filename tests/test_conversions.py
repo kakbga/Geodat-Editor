@@ -6,8 +6,9 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, "src")
+sys.path.insert(0, SRC)
 sys.path.insert(0, os.path.join(ROOT, "vendor"))
-sys.path.insert(0, ROOT)
 
 from core import detect, doc as docmod, model  # noqa: E402
 import re  # noqa: E402

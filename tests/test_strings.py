@@ -4,8 +4,9 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, "src")
+sys.path.insert(0, SRC)
 sys.path.insert(0, os.path.join(ROOT, "vendor"))
-sys.path.insert(0, ROOT)
 
 from core import model  # noqa: E402
 
@@ -18,7 +19,7 @@ def check(name, ok, detail=""):
 
 
 def main() -> int:
-    web = os.path.join(ROOT, "web")
+    web = os.path.join(SRC, "web")
     strings = open(os.path.join(web, "strings.js"), encoding="utf-8").read()
     index = open(os.path.join(web, "index.html"), encoding="utf-8").read()
     app = open(os.path.join(web, "app.js"), encoding="utf-8").read()

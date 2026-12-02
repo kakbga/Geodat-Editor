@@ -11,7 +11,8 @@ import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+SRC = os.path.join(ROOT, "src")
+sys.path.insert(0, SRC)
 
 from core import geodat  # noqa: E402
 
@@ -194,7 +195,7 @@ def main() -> int:
     BASE = f"http://127.0.0.1:{port}"
     env = dict(os.environ)
     env["PYTHONPATH"] = ROOT + os.pathsep + env.get("PYTHONPATH", "")
-    proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "app.py"), "--serve",
+    proc = subprocess.Popen([sys.executable, os.path.join(SRC, "app.py"), "--serve",
                              "--port", str(port)],
                             cwd=ROOT, env=env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

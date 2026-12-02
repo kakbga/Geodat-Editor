@@ -9,6 +9,7 @@ import time
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, "src")
 SAMPLES = os.environ.get("RULEFORGE_SAMPLES",
                          os.path.join(os.path.dirname(ROOT), "_samples"))
 EXE = os.path.join(ROOT, "dist", "RuleForge", "app", "rfserver.exe")

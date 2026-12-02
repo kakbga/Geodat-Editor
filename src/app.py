@@ -26,12 +26,14 @@ import traceback
 import webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+PARENT = os.path.dirname(HERE)
 
 
 def _prepare_paths() -> None:
-    vendor = os.path.join(HERE, "vendor")
-    if os.path.isdir(vendor) and vendor not in sys.path:
-        sys.path.insert(0, vendor)
+    for base in (HERE, PARENT):
+        vendor = os.path.join(base, "vendor")
+        if os.path.isdir(vendor) and vendor not in sys.path:
+            sys.path.insert(0, vendor)
     if HERE not in sys.path:
         sys.path.insert(0, HERE)
 

@@ -63,7 +63,7 @@ foreach ($tool in @($Csc, (Join-Path $Wv2 'Microsoft.Web.WebView2.Core.dll'),
     }
 }
 
-$env:PYTHONPATH = "$Root$([IO.Path]::PathSeparator)$Vendor"
+$env:PYTHONPATH = "$Root\src$([IO.Path]::PathSeparator)$Root$([IO.Path]::PathSeparator)$Vendor"
 $env:PYTHONIOENCODING = 'utf-8'
 
 if ($Clean) {
