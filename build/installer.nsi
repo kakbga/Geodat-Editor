@@ -10,7 +10,7 @@ Unicode true
 
 !define APP_NAME "RuleForge"
 !ifndef APP_VERSION
-!define APP_VERSION "2.7.4"
+!define APP_VERSION "0.0.0"
 !endif
 !define APP_PUBLISHER "RuleForge"
 !define APP_EXE "RuleForge.exe"

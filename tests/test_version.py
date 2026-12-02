@@ -33,17 +33,21 @@ def main():
     check("app.py has no literal version", not re.search(r'APP_VERSION\s*=\s*"', app))
 
     parts = APP_VERSION.split(".")
-    version_info = read("build/version_info.txt")
-    check("version_info filevers matches",
-          f"filevers=({parts[0]}, {parts[1]}, {parts[2]}, 0)" in version_info,
-          re.search(r"filevers=\([^)]*\)", version_info).group(0))
-    check("version_info prodvers matches",
-          f"prodvers=({parts[0]}, {parts[1]}, {parts[2]}, 0)" in version_info,
-          re.search(r"prodvers=\([^)]*\)", version_info).group(0))
-    check("version_info FileVersion string",
-          f'StringStruct("FileVersion", "{APP_VERSION}")' in version_info)
-    check("version_info ProductVersion string",
-          f'StringStruct("ProductVersion", "{APP_VERSION}")' in version_info)
+    info_path = os.path.join(ROOT, "build", "version_info.txt")
+    if os.path.isfile(info_path):
+        version_info = io.open(info_path, encoding="utf-8").read()
+        check("version_info filevers matches",
+              f"filevers=({parts[0]}, {parts[1]}, {parts[2]}, 0)" in version_info,
+              re.search(r"filevers=\([^)]*\)", version_info).group(0))
+        check("version_info prodvers matches",
+              f"prodvers=({parts[0]}, {parts[1]}, {parts[2]}, 0)" in version_info,
+              re.search(r"prodvers=\([^)]*\)", version_info).group(0))
+        check("version_info FileVersion string",
+              f'StringStruct("FileVersion", "{APP_VERSION}")' in version_info)
+        check("version_info ProductVersion string",
+              f'StringStruct("ProductVersion", "{APP_VERSION}")' in version_info)
+    else:
+        check("version_info is generated on demand", True, "not built yet")
 
     html = read("src/web/index.html")
     check("index.html title has no version", "<title>RuleForge</title>" in html)

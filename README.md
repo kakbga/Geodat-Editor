@@ -355,7 +355,7 @@ B2: '高性能 GeoSite/GeoIP 文件查看器，基于 Python 与 WebView2 构建
 版本号只有**一个来源**：[`src/version.py`](src/version.py) 里的 `APP_VERSION`。
 
 ```python
-APP_VERSION = "2.7.4"
+APP_VERSION = "2.7.5"
 ```
 
 改这一行即可，其余都由它派生：
@@ -457,7 +457,7 @@ dist\RuleForge_<版本>_x64-portable.zip   便携版
 装 Python 依赖 → 从 NuGet 拉 WebView2 SDK → 装 NSIS → 跑全部测试 → 打包 → 上传产物。
 
 触发：推送 `main`、提交 PR、或手动 **Run workflow**（手动运行时可取消勾选「同时打包便携版 ZIP」，只出安装包）。产物在 Actions 的
-**Artifacts → RuleForge-<版本>-windows-x64**（例如 RuleForge-2.7.4-windows-x64）。
+**Artifacts → RuleForge-<版本>-windows-x64**（例如 RuleForge-2.7.5-windows-x64）。
 
 打 `v*` 标签（`git tag v2.7.5 && git push origin v2.7.5`）会自动把两个文件附到 GitHub Release。
 

@@ -142,7 +142,6 @@ internal static class TitleBar
 internal static class Program
 {
     private const string AppName = "RuleForge";
-    private const string AppVersion = "2.7.4";
 
     private static Process server;
     private static string baseDir;
