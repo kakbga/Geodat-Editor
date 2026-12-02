@@ -350,6 +350,27 @@ B2: '高性能 GeoSite/GeoIP 文件查看器，基于 Python 与 WebView2 构建
 
 `tests/test_strings.py` 会检查「代码里用到的键」与「strings.js 定义的键」是否一一对应。
 
+## 版本号
+
+版本号只有**一个来源**：[`src/version.py`](src/version.py) 里的 `APP_VERSION`。
+
+```python
+APP_VERSION = "2.7.4"
+```
+
+改这一行即可，其余都由它派生：
+
+| 位置 | 怎么拿到版本 |
+|---|---|
+| `/api/health`、窗口标题、右下角角标 | `server.py` / `app.js` 读取（标题在启动时设置） |
+| `build/version_info.txt`（`rfserver.exe` 的文件属性） | `build.ps1` 构建时生成 |
+| `RuleForge_<版本>_x64-setup.exe` 文件名、安装向导、注册表 `DisplayVersion` | `build.ps1` 读出后传给 NSIS |
+| 便携版安装器 `install.ps1` | 读包里的 `version.txt`（构建时写入） |
+| CI 产物名 `RuleForge-<版本>-windows-x64` | 工作流读取 `src/version.py` |
+
+`tests/test_version.py` 会校验「所有地方是否都和 `src/version.py` 一致」，CI 上也会跑；
+打 tag 发布时，工作流还会校验 `git tag vX.Y.Z` 与版本文件是否匹配。
+
 ## 卸载
 
 从「设置 → 应用 → RuleForge → 卸载」、控制面板，或安装目录里的 `uninstall.exe` 启动：
@@ -449,6 +470,7 @@ dist\RuleForge_<版本>_x64-portable.zip   便携版
 |---|---|---|
 | `test_core.py` | 30 | 编解码、文档编辑、检测、导出、性能 |
 | `test_types.py` | 61 | 16 种类型与 Clash/QX token 往返 |
+| `test_version.py` | 18 | 版本号单一来源与各处一致性 |
 | `test_conversions.py` | 24 | 格式互转矩阵、文本文件噪音清理 |
 | `test_clients.py` | 32 | 按客户端导出、策略列、跳过提示 |
 | `test_paste.py` | 60 | 批量粘贴矩阵、引号/注释/段头、裸值分类、指定类型、性能 |
@@ -459,7 +481,7 @@ dist\RuleForge_<版本>_x64-portable.zip   便携版
 | `test_roundtrip.py` | 11 | 往返自检、wildcard/正则/别名/MATCH 等价 |
 | `verify_packaged.py` | 11 | 冻结版启动、样例解析、便携包安装/卸载 |
 
-全部通过（共 295 项检查）。单独跑：
+全部通过（共 313 项检查）。单独跑：
 
 ```powershell
 python tests\test_core.py

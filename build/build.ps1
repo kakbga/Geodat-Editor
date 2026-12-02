@@ -25,11 +25,25 @@ $Dist = Join-Path $Root 'dist'
 $Work = Join-Path $Root 'build\work'
 $Csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $Wv2 = if ($env:RULEFORGE_WEBVIEW2) { $env:RULEFORGE_WEBVIEW2 } else { Join-Path $Vendor 'webview2sdk' }
-$Version = '2.7.4'
-$AppPy = Join-Path $Root 'src\app.py'
-if (Test-Path $AppPy) {
-    $match = Select-String -Path $AppPy -Pattern 'APP_VERSION\s*=\s*"([^"]+)"' | Select-Object -First 1
+$VersionPy = Join-Path $Root 'src\version.py'
+$Version = '0.0.0'
+if (Test-Path $VersionPy) {
+    $match = Select-String -Path $VersionPy -Pattern 'APP_VERSION\s*=\s*"([^"]+)"' | Select-Object -First 1
     if ($match) { $Version = $match.Matches[0].Groups[1].Value }
+}
+if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "bad version in src/version.py: $Version" }
+
+# the PyInstaller version resource is generated, never edited by hand
+$VersionInfo = Join-Path $Root 'build\version_info.txt'
+$parts = $Version.Split('.')
+$tuple = "($($parts[0]), $($parts[1]), $($parts[2]), 0)"
+if (Test-Path $VersionInfo) {
+    $info = Get-Content -LiteralPath $VersionInfo -Raw
+    $info = [regex]::Replace($info, 'filevers=\([^)]*\)', "filevers=$tuple")
+    $info = [regex]::Replace($info, 'prodvers=\([^)]*\)', "prodvers=$tuple")
+    $info = [regex]::Replace($info, '"FileVersion", "[^"]*"', "`"FileVersion`", `"$Version`"")
+    $info = [regex]::Replace($info, '"ProductVersion", "[^"]*"', "`"ProductVersion`", `"$Version`"")
+    [System.IO.File]::WriteAllText($VersionInfo, $info, [System.Text.UTF8Encoding]::new($false))
 }
 $AppDir = Join-Path $Dist 'RuleForge'
 $ServerDir = Join-Path $Dist 'rfserver'
@@ -117,6 +131,7 @@ if ($LASTEXITCODE -ne 0) { throw "csc (uninstaller) failed ($LASTEXITCODE)" }
 Write-Host "   -> $AppDir\uninstall.exe"
 
 Copy-Item (Join-Path $Root 'build\install.ps1') (Join-Path $AppDir 'install.ps1') -Force
+[System.IO.File]::WriteAllText((Join-Path $AppDir 'version.txt'), $Version, [System.Text.UTF8Encoding]::new($false))
 Copy-Item (Join-Path $Root 'build\README.txt') (Join-Path $AppDir 'README.txt') -Force
 $installCmd = "@echo off`r`ncd /d `"%~dp0`"`r`necho Installing RuleForge (a UAC prompt asks for Program Files; declining installs for the current user only)...`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0install.ps1`" -AllUsers %*`r`nif errorlevel 1 pause`r`n"
 $uninstallCmd = "@echo off`r`ncd /d `"%~dp0`"`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0install.ps1`" -Uninstall %*`r`nif errorlevel 1 pause`r`n"

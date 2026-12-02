@@ -9,7 +9,8 @@ $ErrorActionPreference = 'Stop'
 
 $Source = $PSScriptRoot
 $AppName = 'RuleForge'
-$AppVersion = '2.7.4'
+$versionFile = Join-Path $Source 'version.txt'
+$AppVersion = if (Test-Path $versionFile) { (Get-Content -LiteralPath $versionFile -Raw).Trim() } else { '0.0.0' }
 $LogFile = Join-Path $Source 'install-log.txt'
 
 function Log([string]$text) {

@@ -17,8 +17,9 @@ from core import clients, detect, doc as docmod, model
 
 from core.doc import DocError
 
+from version import APP_VERSION
+
 APP_NAME = "RuleForge"
-APP_VERSION = "2.7.4"
 
 
 def _base_dir() -> str:

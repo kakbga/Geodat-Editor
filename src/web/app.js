@@ -1931,8 +1931,9 @@ async function boot() {
   wire();
   try {
     const health = await api('/api/health');
-    $('#appVer').textContent = health.version || '1.0.0';
-    if (health.version) document.title = `RuleForge ${health.version}`;
+    const version = health.version || '1.0.0';
+    if ($('#appVer')) $('#appVer').textContent = version;
+    document.title = `RuleForge ${version}`;
   } catch (_) { /* keep default */ }
 
   try {

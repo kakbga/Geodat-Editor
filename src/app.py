@@ -40,8 +40,9 @@ def _prepare_paths() -> None:
 
 _prepare_paths()
 
+from version import APP_VERSION
+
 APP_NAME = "RuleForge"
-APP_VERSION = "2.7.4"
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\RuleForge"
 APP_KEY = r"Software\RuleForge"
 
