@@ -408,6 +408,9 @@ def _with_attrs(entry: dict, attrs: list[str]) -> dict:
     return entry
 
 
+ATTR_TOKEN_RE = re.compile(r"@([A-Za-z0-9_.\-]+)")
+ATTR_STRIP_RE = re.compile(r"\s*@[A-Za-z0-9_.\-]+")
+
 PREFIX_TYPES = (
     ("domain:", "domain"),
     ("full:", "full"),
@@ -526,8 +529,15 @@ def parse_clash_rule(line: str) -> dict:
         low = text.lower()
         for prefix, etype in PREFIX_TYPES:
             if low.startswith(prefix):
+                rest = text[len(prefix):].strip()
+                attrs = ATTR_TOKEN_RE.findall(rest)
+                if attrs:
+                    rest = ATTR_STRIP_RE.sub("", rest).strip()
                 try:
-                    return normalize_entry({"type": etype, "value": text[len(prefix):]})
+                    entry = {"type": etype, "value": rest}
+                    if attrs:
+                        entry["attrs"] = sorted(set(attrs))
+                    return normalize_entry(entry)
                 except ValueError:
                     break
         if is_ipish(text):
@@ -543,13 +553,19 @@ def parse_clash_rule(line: str) -> dict:
         return {"type": "rule", "value": text}
 
     if etype == "regexp":
-        # a regex can contain commas (^a{1,2}$), so keep everything after the token
+        # a regex can contain commas (^a{1,2}$), so keep everything after the token;
+        # only a trailing comma (an empty extra column) is dropped
         raw = text.split(",", 1)[1].strip() if "," in text else ""
+        if raw.endswith(","):
+            raw = raw[:-1].rstrip()
         if raw:
             return normalize_entry({"type": "regexp", "value": raw})
         return {"type": "rule", "value": text}
 
     value = parts[1]
+    # `DOMAIN,*.example.com` is a wildcard rule, not an exact-match domain
+    if etype in ("domain", "full") and value.startswith("*."):
+        etype = "wildcard"
     if etype == "port":
         if not PORT_RANGE_RE.match(value):
             return {"type": "rule", "value": text}

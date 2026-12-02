@@ -38,7 +38,7 @@
   - [目录结构](#目录结构)
   - [本地构建](#本地构建)
   - [GitHub Actions](#github-actions)
-  - [测试](#测试)
+  - [测试（本地）](#测试)
   - [往返自检](#往返自检)
   - [技术实现](#技术实现)
 - [已知限制](#已知限制)
@@ -178,11 +178,18 @@ YAML 结构不对、文本里没有能识别的规则等）。
   - Clash / mihomo：`DOMAIN-SUFFIX,x,PROXY`、`IP-CIDR,x,no-resolve`、`GEOSITE,cn`、`RULE-SET,x`、`PROCESS-NAME,x`、`AND,(...)`
   - QuantumultX 小写：`host-suffix,x`、`host,x`、`host-keyword,x`、`ip-cidr,x`、`geoip,cn`
   - geosite 语法：`domain:x @attr`、`full:x`、`regexp:...`、`keyword:x`、`dotless:x`、`cidr:x`
-  - 裸值：`google.com`、`+.example.com`、`*.example.com`、`10.0.0.0/8`、`2001:db8::/32`
-  - `#` 注释行跳过，YAML 的 `- ` 和引号自动去掉
+  - 裸值按语义分类：`google.com` → DOMAIN-SUFFIX、`*.example.com` → DOMAIN-WILDCARD、
+    `+.example.com` / `.example.com` → PATTERN、`^ad[0-9]\\.` → DOMAIN-REGEX、
+    `10.0.0.0/8` / `2001:db8::/32` → IP-CIDR
+  - 噪音自动清理：`#` / `//` 注释（含行尾）、BOM、`.conf` 的 `[Rule]` 段头、
+    YAML 的 `- `、单双引号（含全角）、`payload:` / `rules:` 头部行都会被忽略，
+    所以整个 rule-provider 或 `[Rule]` 段可以直接整段贴进来
+  - 正则里的逗号会保留（`^a{1,2}$`），行尾多余的逗号会被丢掉
 - **按客户端格式**：与导出对话框一一对应 —— Mihomo YAML（classical / rules）、v2ray geosite 规则行、
   v2ray geoip IP 段、QuantumultX `.list`、Surge `.list` / `.conf`、TXT 规则行 / 纯域名列表
-- **指定类型**：选 16 种类型之一，每行都按该类型写入（带前缀的行自动取第二列）
+- **指定类型**：选 16 种类型之一，每行都按该类型写入 —— 整行规则只取它的值列
+  （`DOMAIN,example.com` → `example.com`），裸值（含带逗号的正则）原样使用，geosite 前缀上的
+  `@attr` 也会保留
 
 不同文件能吃的内容不同：IP 类文件（geoip / IP 集）只收 IP/CIDR；域名类文件不收 IP 以外的规则；
 规则集文件全收。
@@ -367,7 +374,7 @@ src\                    运行时的代码（打包后进 app\_internal）
     clients.py          客户端与导出格式表
   web\                  界面：index.html / app.js / style.css / strings.js / icon.png
 build\                  构建：build.ps1、host.cs（原生宿主）、uninstall.cs、installer.nsi、install.ps1
-tests\                  测试（文件名统一 test_*.py）
+tests\                  本地测试脚本（不随仓库发布，见「测试」）
 tools\                  roundtrip.py（往返自检）、check-rules.cmd、图标生成脚本
 assets\                 应用与安装包图标
 .github\workflows\      build.yml（GitHub Actions）
@@ -408,7 +415,7 @@ dist\RuleForge_<版本>_x64-portable.zip   便携版
 
 仓库自带 [`.github/workflows/build.yml`](.github/workflows/build.yml)，在 Windows 运行器上自动：
 
-装 Python 依赖 → 从 NuGet 拉 WebView2 SDK → 装 NSIS → 跑全部测试 → 打包 → 上传产物。
+装 Python 依赖 → 从 NuGet 拉 WebView2 SDK → 装 NSIS → 打包 → 上传产物。
 
 触发：推送 `main`、提交 PR、或手动 **Run workflow**（手动运行时可取消勾选「同时打包便携版 ZIP」，只出安装包）。产物在 Actions 的
 **Artifacts → RuleForge-<版本>-windows-x64**（例如 RuleForge-2.7.4-windows-x64）。
@@ -417,8 +424,11 @@ dist\RuleForge_<版本>_x64-portable.zip   便携版
 
 ### 测试
 
-`tests\` 下都是 `test_` 开头的独立脚本，自带 `main()`，失败时退出码非 0。
-加 `test_` 前缀是为了让 `pytest` / `unittest discover` / CI 的通配符能自动找到它们。
+测试脚本**只在本地保留，不随仓库发布**（`.gitignore` 里忽略了 `tests\`）。
+如果要把它们放到别的机器上跑，把整个 `tests\` 目录一起拷过去即可。
+
+脚本都以 `test_` 开头、自带 `main()`，失败时退出码非 0；这个前缀也是让
+`pytest` / `unittest discover` 能自动发现它们。
 
 | 脚本 | 检查项 | 覆盖 |
 |---|---|---|
@@ -426,7 +436,7 @@ dist\RuleForge_<版本>_x64-portable.zip   便携版
 | `test_types.py` | 61 | 16 种类型与 Clash/QX token 往返 |
 | `test_conversions.py` | 21 | 格式互转矩阵 |
 | `test_clients.py` | 26 | 按客户端导出、策略列 |
-| `test_paste.py` | 42 | 批量粘贴矩阵、指定类型 |
+| `test_paste.py` | 60 | 批量粘贴矩阵、引号/注释/段头、裸值分类、指定类型、性能 |
 | `test_qx_list.py` | 11 | QuantumultX `.list` |
 | `test_strings.py` | 25 | 界面文案键一致性 |
 | `test_tabs.py` | 9 | 多文件标签页 API |
@@ -434,7 +444,7 @@ dist\RuleForge_<版本>_x64-portable.zip   便携版
 | `test_roundtrip.py` | 5 | 往返自检工具本身 |
 | `verify_packaged.py` | 11 | 冻结版启动、样例解析、便携包安装/卸载 |
 
-全部通过（共 262 项检查）。单独跑：
+全部通过（共 280 项检查）。单独跑：
 
 ```powershell
 python tests\test_core.py

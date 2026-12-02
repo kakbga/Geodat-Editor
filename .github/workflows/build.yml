@@ -88,17 +88,6 @@ jobs:
           Write-Host "makensis: $nsis"
           "RULEFORGE_MAKENSIS=$nsis" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: Run tests
-        shell: pwsh
-        run: |
-          $failed = @()
-          Get-ChildItem tests -Filter 'test_*.py' | Sort-Object Name | ForEach-Object {
-            Write-Host "== $($_.Name)"
-            python $_.FullName
-            if ($LASTEXITCODE -ne 0) { $failed += $_.Name }
-          }
-          if ($failed.Count) { throw "failing tests: $($failed -join ', ')" }
-
       - name: Build
         shell: pwsh
         run: |
@@ -108,12 +97,6 @@ jobs:
           } else {
             ./build/build.ps1 -Clean -WithNsisInstaller
           }
-
-      - name: Verify the packaged app
-        shell: pwsh
-        env:
-          RULEFORGE_EXPECT_PORTABLE: ${{ inputs.portable == false && '0' || '1' }}
-        run: python tests/verify_packaged.py
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v7

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import os
+import re
 
 from . import clients, geodat, model, mrs, textfmt
 
@@ -298,7 +299,56 @@ class Document:
         self._touch()
         return {"index": cat_index, "reverse": bool(reverse)}
 
-    # -------------------------------------------------------------------- paste
+    # ------------------------------------------------------------- paste helpers
+
+    _YAML_HEADER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*\s*:$")
+    _SECTION_RE = re.compile(r"^\[.*\]$")
+
+    # ASCII and full-width quotes (copy/paste from web pages brings both)
+    _QUOTE_PAIRS = {'"': '"', "'": "'", "\u201c": "\u201d", "\u2018": "\u2019"}
+
+    @classmethod
+    def _strip_yaml_wrappers(cls, line: str) -> str:
+        """Remove YAML list bullets and quotes: `- "DOMAIN,x"` -> `DOMAIN,x`."""
+        line = line.strip()
+        while line.startswith("- "):
+            line = line[2:].strip()
+        while len(line) >= 2 and line[-1] == cls._QUOTE_PAIRS.get(line[0]):
+            line = line[1:-1].strip()
+        return line
+
+    @staticmethod
+    def _strip_inline_comment(line: str) -> str:
+        """Drop `# ...` / ` // ...` tails, but keep URLs (`https://...`) intact."""
+        line = line.strip().lstrip("\ufeff").strip()
+        for marker in (" #", "\t#", " //", "\t//"):
+            index = line.find(marker)
+            if index > 0:
+                line = line[:index].rstrip()
+        return line
+
+    def _bare_entry(self, line: str) -> dict:
+        """Classify a bare value using the document's own dialect."""
+        from .textfmt import _geosite_entry, looks_like_regex
+
+        mode = self.paste_mode
+        token = line.split()[0]
+        if mode == "cidr" or model.is_ipish(token):
+            return model.normalize_entry({"type": "cidr", "value": token})
+        if mode == "geosite":
+            return model.normalize_entry(_geosite_entry(line))
+        low = token.lower()
+        if mode == "pattern":
+            return model.normalize_entry({"type": "pattern", "value": token})
+        if low.startswith("+."):
+            return model.normalize_entry({"type": "pattern", "value": token})
+        if low.startswith("*."):
+            return model.normalize_entry({"type": "wildcard", "value": token})
+        if low.startswith(".") and len(low) > 1:
+            return model.normalize_entry({"type": "pattern", "value": token})
+        if looks_like_regex(token):
+            return model.normalize_entry({"type": "regexp", "value": token})
+        return model.normalize_entry({"type": "domain", "value": token})
 
     def _parse_paste_line(self, line: str, forced_type: str | None = None,
                           preset: str | None = None) -> dict | None:
@@ -307,40 +357,42 @@ class Document:
         Order: explicit type (if the user picked one) -> Clash/QX token or
         geosite prefix -> bare value parsed with the document's own type.
         """
-        line = line.strip()
-        if not line or line.startswith("#"):
+        line = self._strip_inline_comment(line)
+        if not line or line.startswith("#") or line.startswith("//"):
             return None
-        if line.startswith("- "):
-            line = line[2:].strip()
-        if not line or line == "-":
+        line = self._strip_yaml_wrappers(line)
+        if not line:
+            return None
+        # a pasted YAML block starts with `payload:` / `rules:` - not a rule
+        if self._YAML_HEADER_RE.match(line):
+            return None
+        # `[Rule]` / `[Host]` section headers from a .conf file
+        if self._SECTION_RE.match(line):
             return None
 
         if preset:
             return self._parse_preset_line(line, preset)
 
         if forced_type:
-            value = line
-            if forced_type not in ("rule", "logic") and "," in line:
-                first, _, rest = line.partition(",")
-                if first.strip() and not model.is_ipish(first.strip()):
-                    value = rest.split(",")[0].strip()
-            return model.normalize_entry({"type": forced_type, "value": value})
+            value, attrs = line, []
+            if forced_type not in ("rule", "logic"):
+                # a full rule line keeps only its value column; a bare value
+                # (including a regex that contains commas) is used as-is
+                parsed = model.parse_clash_rule(line)
+                if parsed.get("type") != "rule":
+                    value = parsed.get("value", line)
+                    attrs = parsed.get("attrs") or []
+            entry = {"type": forced_type, "value": value}
+            if attrs:
+                entry["attrs"] = attrs
+            return model.normalize_entry(entry)
 
         entry = model.parse_clash_rule(line)
         if entry.get("type") != "rule" or "," in line:
             return entry
 
         # a bare token: keep the document's native interpretation
-        mode = self.paste_mode
-        token = line.split()[0]
-        if mode == "cidr":
-            return model.normalize_entry({"type": "cidr", "value": token})
-        if mode == "pattern":
-            return model.normalize_entry({"type": "pattern", "value": token})
-        if mode == "geosite":
-            from .textfmt import _geosite_entry
-            return model.normalize_entry(_geosite_entry(line))
-        return model.normalize_entry({"type": "domain", "value": token})
+        return self._bare_entry(line)
 
     def _parse_preset_line(self, line: str, preset: str) -> dict | None:
         """Parse one line as a specific client dialect (the formats we export)."""
@@ -349,13 +401,11 @@ class Document:
         kind = self.PASTE_PRESETS.get(preset, "clash")
 
         # YAML payload lines arrive as `- "DOMAIN-SUFFIX,x"`: normalise them first
-        if line.startswith("- "):
-            line = line[2:].strip()
-        if len(line) >= 2 and line[0] in "\"'" and line[-1] == line[0]:
-            line = line[1:-1].strip()
+        line = self._strip_yaml_wrappers(line)
         if not line:
             return None
 
+        # ip / plain-value presets take the first column only
         if kind == "cidr":
             token = line.split(",")[0].strip()
             if not token:
@@ -364,21 +414,6 @@ class Document:
                 raise ValueError(f"不是 IP 或 CIDR: {token[:60]}")
             return model.normalize_entry({"type": "cidr", "value": token})
 
-
-        if preset == "values":
-            token = line.split(",")[0].strip()
-            if not token:
-                return None
-            if model.is_ipish(token):
-                return model.normalize_entry({"type": "cidr", "value": token})
-            return model.normalize_entry({"type": "domain", "value": token})
-
-        if preset == "geosite":
-            return model.normalize_entry(_geosite_entry(line))
-
-        # clash / qx / surge (and the YAML/text exports) share one token grammar
-        if kind == "geosite":
-            return model.normalize_entry(_geosite_entry(line))
         if kind == "values":
             token = line.split(",")[0].strip()
             if not token:
@@ -387,9 +422,18 @@ class Document:
                 return model.normalize_entry({"type": "cidr", "value": token})
             return model.normalize_entry({"type": "domain", "value": token})
 
+        # geosite-prefixed text (domain: / full: / cidr: / ...)
+        if kind == "geosite":
+            return model.normalize_entry(_geosite_entry(line))
+
+        # clash / qx / surge (and the YAML/text exports) share one token grammar
+
         entry = model.parse_clash_rule(line)
         if entry.get("type") == "rule" and "," in line:
-            raise ValueError(f"无法识别的规则行: {line[:60]}")
+            # MATCH / FINAL are real rules that must be kept as-is; anything else
+            # with an unknown token is a paste error worth reporting
+            if model.rule_kind_of(line) not in ("MATCH", "FINAL"):
+                raise ValueError(f"无法识别的规则行: {line[:60]}")
         return entry
 
     def paste(self, cat_index: int, text: str, forced_type: str | None = None,
@@ -403,9 +447,9 @@ class Document:
             try:
                 entry = self._parse_paste_line(line, forced_type, preset)
             except (ValueError, IndexError) as exc:
-                invalid.append({"line": line.strip()[:120], "reason": str(exc)})
-                if len(invalid) >= 20:
-                    break
+                # keep parsing: a long bad block must not swallow the good lines
+                if len(invalid) < 20:
+                    invalid.append({"line": line.strip()[:120], "reason": str(exc)})
                 continue
             if entry is None:
                 continue
