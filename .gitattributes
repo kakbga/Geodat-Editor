@@ -1,2 +1,10 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# RuleForge — 统一行尾为 LF（Python / PowerShell / csc / NSIS / 前端都能正常处理）
+* text=auto eol=lf
+
+# 二进制资源：不要做行尾或编码转换
+*.png binary
+*.ico binary
+*.dat binary
+*.mrs binary
+*.zip binary
+*.exe binary
