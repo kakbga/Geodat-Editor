@@ -26,6 +26,11 @@ $Work = Join-Path $Root 'build\work'
 $Csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $Wv2 = if ($env:RULEFORGE_WEBVIEW2) { $env:RULEFORGE_WEBVIEW2 } else { Join-Path $Vendor 'webview2sdk' }
 $Version = '2.7.4'
+$AppPy = Join-Path $Root 'src\app.py'
+if (Test-Path $AppPy) {
+    $match = Select-String -Path $AppPy -Pattern 'APP_VERSION\s*=\s*"([^"]+)"' | Select-Object -First 1
+    if ($match) { $Version = $match.Matches[0].Groups[1].Value }
+}
 $AppDir = Join-Path $Dist 'RuleForge'
 $ServerDir = Join-Path $Dist 'rfserver'
 
@@ -130,7 +135,7 @@ if ($WithNsisInstaller) {
         Write-Warning "makensis not found - skipping the NSIS installer (portable zip is still produced)"
     } else {
         Write-Host "   makensis: $Nsis"
-        & $Nsis /V2 (Join-Path $Root 'build\installer.nsi')
+        & $Nsis /V2 "/DAPP_VERSION=$Version" (Join-Path $Root 'build\installer.nsi')
         if ($LASTEXITCODE -ne 0) { throw "makensis failed ($LASTEXITCODE)" }
         Write-Host "   -> $(Join-Path $Dist "RuleForge_${Version}_x64-setup.exe")"
     }

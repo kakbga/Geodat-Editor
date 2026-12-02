@@ -9,20 +9,22 @@ Unicode true
 !include "MUI2.nsh"
 
 !define APP_NAME "RuleForge"
+!ifndef APP_VERSION
 !define APP_VERSION "2.7.4"
+!endif
 !define APP_PUBLISHER "RuleForge"
 !define APP_EXE "RuleForge.exe"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\RuleForge"
 
 Name "${APP_NAME} ${APP_VERSION}"
 BrandingText "RuleForge 规则文件编辑器"
-OutFile "..\dist\RuleForge_2.7.4_x64-setup.exe"
+OutFile "..\dist\RuleForge_${APP_VERSION}_x64-setup.exe"
 InstallDir "$PROGRAMFILES64\RuleForge"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 SetCompressorDictSize 32
 
-VIProductVersion "2.7.4.0"
+VIProductVersion "${APP_VERSION}.0"
 VIAddVersionKey "ProductName" "${APP_NAME}"
 VIAddVersionKey "ProductVersion" "${APP_VERSION}"
 VIAddVersionKey "FileDescription" "RuleForge 安装程序"

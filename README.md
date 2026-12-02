@@ -80,7 +80,7 @@ MRS 只支持 domain / ipcidr 两种 behavior；classical 的 `.mrs` 会明确�
 **安装包（推荐）**
 
 1. 到 [Actions](https://github.com/kakbga/Geodat-Editor/actions) 找最新一次成功的 `build`，
-   下载 **Artifacts → RuleForge-windows-x64**，解压得到 `RuleForge_<版本>_x64-setup.exe`
+   下载 **Artifacts → RuleForge-<版本>-windows-x64**，解压得到 `RuleForge_<版本>_x64-setup.exe`
 2. 双击运行；SmartScreen 提示「未知发布者」→ 更多信息 → 仍要运行（未签名，正常现象）
 3. UAC 提示 → 是
 4. 安装向导里可以**选择安装路径**，默认 `C:\Program Files\RuleForge`
@@ -408,8 +408,8 @@ dist\RuleForge_<版本>_x64-portable.zip   便携版
 
 装 Python 依赖 → 从 NuGet 拉 WebView2 SDK → 装 NSIS → 跑全部测试 → 打包 → 上传产物。
 
-触发：推送 `main`、提交 PR、或手动 **Run workflow**。产物在 Actions 的
-**Artifacts → RuleForge-windows-x64**。
+触发：推送 `main`、提交 PR、或手动 **Run workflow**（手动运行时可取消勾选「同时打包便携版 ZIP」，只出安装包）。产物在 Actions 的
+**Artifacts → RuleForge-<版本>-windows-x64**（例如 RuleForge-2.7.4-windows-x64）。
 
 打 `v*` 标签（`git tag v2.7.5 && git push origin v2.7.5`）会自动把两个文件附到 GitHub Release。
 
