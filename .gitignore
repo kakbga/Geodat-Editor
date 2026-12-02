@@ -412,3 +412,4 @@ roundtrip-report.json
 # bundled toolchain / test fixtures (fetched or copied locally)
 tools/nsis/
 _samples/
+build/work/
