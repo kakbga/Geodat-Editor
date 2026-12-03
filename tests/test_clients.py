@@ -154,15 +154,17 @@ def main():
     body = geosite_txt["bytes"].decode()
     check("geosite text keeps L1 only",
           "domain:a.com" in body and "cidr:10.0.0.0/8" in body and "GEOIP" not in body
-          and "domain:CN" not in body, body.replace("\n", " | ")[:80])
-    check("geosite text warns about skips", any("2 条规则" in w for w in geosite_txt["warnings"]),
+          and "domain:CN" not in body and "regexp:" not in body, body.replace("\n", " | ")[:80])
+    check("geosite text warns about skips", any("3 条规则" in w for w in geosite_txt["warnings"]),
           str(geosite_txt["warnings"]))
 
     clash_list = mixed.export("list")
     body = clash_list["bytes"].decode()
     check("clash list renders domain2 as suffix",
           "DOMAIN-SUFFIX,d2.com" in body and "GEOIP,CN" in body, body.replace("\n", " | ")[:80])
-    check("clash list keeps everything", clash_list["warnings"] == [], str(clash_list["warnings"]))
+    check("clash list skips regex",
+          "DOMAIN-REGEX" not in body and any("DOMAIN-REGEX" in w for w in clash_list["warnings"]),
+          str(clash_list["warnings"]))
 
     values = mixed.export_for_client("txt", "domains")
     body = values["bytes"].decode().strip()

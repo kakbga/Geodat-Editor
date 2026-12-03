@@ -255,14 +255,16 @@ YAML 结构不对、文本里没有能识别的规则等）。
 
 | 格式 | 能表达 | 会跳过 |
 |---|---|---|
-| YAML（classical）/ `.list` | 全部 16 种（`DOMAIN2` 按后缀写出） | — |
-| `geosite.dat` / `geoip.dat` | L1 原子（wildcard 写成等价正则） | GEOSITE / GEOIP / RULE-SET / PROCESS / PORT / NETWORK / LOGIC / RULE |
+| YAML（classical）/ `.list` | 除 `DOMAIN-REGEX` 外的 15 种（`DOMAIN2` 按后缀写出） | 正则 |
+| `geosite.dat` / `geoip.dat` | **全部 L1 原子（含正则）**；wildcard 写成等价正则 | GEOSITE / GEOIP / RULE-SET / PROCESS / PORT / NETWORK / LOGIC / RULE |
 | `.mrs`（domain） | 域名后缀 / 精确 / 通配 | KEYWORD / REGEX / 引用 / IP |
 | `.mrs`（ipcidr） | IP 段 | 域名类 |
-| QX `.list` | host-suffix / host / host-keyword / host-regex / ip-cidr / geoip | WILDCARD / GEOSITE / RULE-SET / 等 |
+| QX `.list` | host-suffix / host / host-keyword / ip-cidr / geoip | 正则 / WILDCARD / GEOSITE / RULE-SET / 等 |
 | Surge `.list` / `.conf` | 大写 token 家族 | DOTLESS / GEOSITE / NETWORK / PORT / 等 |
 | TXT 规则行 | 同 `.list` | — |
 | TXT 纯值列表 | **只有后缀域名 + IP 段**（裸值无法区分精确/通配） | 其余全部 |
+
+**正则（`DOMAIN-REGEX`）只有 `.dat` 能写**，其他格式会跳过并在提示里报数量。
 
 跳过时的提示形如：
 

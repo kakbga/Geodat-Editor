@@ -268,9 +268,9 @@ def _typed_line(entry: dict) -> str:
 
 
 # what each plain-text dialect can express without losing meaning
-GEOSITE_TEXT_TYPES = {"domain", "domain2", "full", "keyword", "regexp", "dotless",
+GEOSITE_TEXT_TYPES = {"domain", "domain2", "full", "keyword", "dotless",
                       "pattern", "wildcard", "cidr"}
-CLASH_TEXT_TYPES = {"domain", "domain2", "full", "keyword", "regexp", "dotless", "wildcard",
+CLASH_TEXT_TYPES = {"domain", "domain2", "full", "keyword", "dotless", "wildcard",
                     "pattern", "cidr", "geosite", "geoip", "rule-set", "process",
                     "port", "network", "logic", "rule"}
 
@@ -427,7 +427,7 @@ def export_list(doc: dict, warnings: list[str] | None = None) -> str:
             else:
                 skipped[label_of(etype)] = skipped.get(label_of(etype), 0) + 1
     if warnings is not None and skipped:
-        warnings.extend(_skip_warnings(".list", skipped))
+        warnings.extend(_skip_warnings("TXT / .list", skipped))
     return "\n".join(lines) + ("\n" if lines else "")
 
 
@@ -436,7 +436,6 @@ QX_TOKENS = {
     "domain2": "host-suffix",
     "full": "host",
     "keyword": "host-keyword",
-    "regexp": "host-regex",
     "geoip": "geoip",
 }
 
@@ -445,7 +444,6 @@ SURGE_TOKENS = {
     "domain2": "DOMAIN-SUFFIX",
     "full": "DOMAIN",
     "keyword": "DOMAIN-KEYWORD",
-    "regexp": "DOMAIN-REGEX",
     "wildcard": "DOMAIN-WILDCARD",
     "geoip": "GEOIP",
     "rule-set": "RULE-SET",
