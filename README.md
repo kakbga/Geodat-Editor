@@ -401,67 +401,67 @@ APP_VERSION = "2.7.5"
 ### 目录结构
 
 ```
-Geodat Editor
+Geodat Editor                仓库根目录
 ├── .github
 │   └── workflows
-│       └── build.yml
-├── assets
-│   ├── icon-256.png
-│   ├── icon-source.png
-│   ├── ruleforge.ico
-│   └── screenshot.png
-├── build
-│   ├── README.txt
-│   ├── build.ps1
-│   ├── host.cs
-│   ├── install.ps1
-│   ├── installer.nsi
-│   ├── license.txt
-│   ├── uninstall.cs
-│   └── uninstall.manifest
-├── src
-│   ├── app.py
-│   ├── server.py
-│   ├── version.py
-│   ├── core
-│   │   ├── clients.py
-│   │   ├── detect.py
-│   │   ├── doc.py
-│   │   ├── geodat.py
-│   │   ├── model.py
-│   │   ├── mrs.py
-│   │   ├── protobuf.py
-│   │   └── textfmt.py
-│   └── web
-│       ├── app.js
-│       ├── icon.png
-│       ├── index.html
-│       ├── strings.js
-│       └── style.css
-├── tests
-│   ├── test_api.py
-│   ├── test_clients.py
-│   ├── test_conversions.py
-│   ├── test_core.py
-│   ├── test_paste.py
-│   ├── test_qx_list.py
-│   ├── test_roundtrip.py
-│   ├── test_strings.py
-│   ├── test_tabs.py
-│   ├── test_types.py
-│   ├── test_version.py
-│   └── verify_packaged.py
-├── tools
-│   ├── check-rules.cmd
-│   ├── extract_icon.py
-│   ├── make_icon.py
-│   └── roundtrip.py
-├── RuleForge.spec
-├── requirements-build.txt
-├── README.md
-├── LICENSE
-├── .gitignore
-└── .gitattributes
+│       └── build.yml        CI：跑测试 → 打包 → 上传产物
+├── assets                   图标与截图
+│   ├── icon-256.png         文档用 PNG
+│   ├── icon-source.png      图标主图（512px，透明圆角）
+│   ├── ruleforge.ico        多尺寸图标：窗口 / exe / 安装包
+│   └── screenshot.png       README 顶部的界面截图
+├── build                    构建脚本与源码
+│   ├── README.txt           随安装包分发的说明（版本由构建注入）
+│   ├── build.ps1            一键构建：PyInstaller → csc → ZIP → NSIS
+│   ├── host.cs              原生宿主（WinForms + 内嵌 WebView2）
+│   ├── install.ps1          便携版安装 / 卸载
+│   ├── installer.nsi        NSIS 安装包
+│   ├── license.txt          许可文本
+│   ├── uninstall.cs         卸载程序
+│   └── uninstall.manifest   卸载程序的 manifest
+├── src                      运行时（打包后进 app/_internal）
+│   ├── app.py               入口：--serve / --install / --uninstall / --browser
+│   ├── server.py            本地 HTTP API + 静态托管
+│   ├── version.py           版本号唯一来源（APP_VERSION）
+│   ├── core                 解析与导出
+│   │   ├── clients.py       客户端与导出格式表
+│   │   ├── detect.py        文件类型识别与校验
+│   │   ├── doc.py           文档模型（分类、分页、编辑、导出）
+│   │   ├── geodat.py        geosite.dat / geoip.dat
+│   │   ├── model.py         16 种规则类型与 token 映射
+│   │   ├── mrs.py           Mihomo .mrs（zstd + trie）
+│   │   ├── protobuf.py      protobuf 编解码
+│   │   └── textfmt.py       .txt / .list / .yaml
+│   └── web                  界面（无构建步骤）
+│       ├── app.js           前端逻辑
+│       ├── icon.png         界面图标（由 ruleforge.ico 派生）
+│       ├── index.html       页面结构
+│       ├── strings.js       界面文案，改文字只动这里
+│       └── style.css        样式
+├── tests                    测试，test_*.py 由 CI 自动跑
+│   ├── test_api.py          HTTP 接口端到端
+│   ├── test_clients.py      按客户端导出
+│   ├── test_conversions.py  格式互转
+│   ├── test_core.py         编解码与文档编辑
+│   ├── test_paste.py        批量粘贴
+│   ├── test_qx_list.py      QuantumultX .list
+│   ├── test_roundtrip.py    往返自检工具
+│   ├── test_strings.py      界面文案键一致性
+│   ├── test_tabs.py         多标签页 API
+│   ├── test_types.py        16 种类型与 token
+│   ├── test_version.py      版本号一致性
+│   └── verify_packaged.py   打包产物验收
+├── tools                    辅助脚本
+│   ├── check-rules.cmd      拖拽文件即可跑往返自检
+│   ├── extract_icon.py      从 exe / ico 提取图标
+│   ├── make_icon.py         由 assets/icon-source.png 生成各尺寸图标
+│   └── roundtrip.py         往返自检：导出 → 读回 → 逐条比对
+├── RuleForge.spec           PyInstaller 配置
+├── requirements-build.txt   构建依赖清单（CI 与本地通用）
+├── README.md                本文件
+├── LICENSE                  MIT 许可
+├── .gitignore               忽略规则
+└── .gitattributes           行尾与二进制规则
 ```
 
 `build/version_info.txt` 不进仓库，由 `build/build.ps1` 在构建时生成。
