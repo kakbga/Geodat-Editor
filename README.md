@@ -401,28 +401,70 @@ APP_VERSION = "2.7.5"
 ### 目录结构
 
 ```
-src\                    运行时的代码（打包后进 app\_internal）
-  app.py                入口：--serve / --install / --uninstall / --browser
-  version.py            版本号唯一来源（APP_VERSION）
-  server.py             本地 HTTP API + 静态托管
-  core\                 解析与导出（geosite / geoip / MRS / 文本 / YAML）
-    protobuf.py         protobuf 编解码
-    geodat.py           geosite.dat / geoip.dat
-    mrs.py              Mihomo .mrs（zstd + trie）
-    model.py            16 种规则类型与 token 映射
-    textfmt.py          .txt / .list / .yaml
-    detect.py           文件类型识别与校验
-    doc.py              文档模型（分类、分页、编辑、导出）
-    clients.py          客户端与导出格式表
-  web\                  界面：index.html / app.js / style.css / strings.js / icon.png
-build\                  构建：build.ps1、host.cs（原生宿主）、uninstall.cs、installer.nsi、install.ps1
-tests\                  测试（文件名统一 test_*.py）
-tools\                  roundtrip.py（往返自检）、check-rules.cmd、图标生成脚本
-assets\                 应用与安装包图标
-.github\workflows\      build.yml（GitHub Actions：测试 + 打包 + 上传产物）
-RuleForge.spec          PyInstaller 配置
-requirements-build.txt  构建依赖清单
+Geodat Editor
+├── .github
+│   └── workflows
+│       └── build.yml
+├── assets
+│   ├── icon-256.png
+│   ├── icon-source.png
+│   ├── ruleforge.ico
+│   └── screenshot.png
+├── build
+│   ├── README.txt
+│   ├── build.ps1
+│   ├── host.cs
+│   ├── install.ps1
+│   ├── installer.nsi
+│   ├── license.txt
+│   ├── uninstall.cs
+│   └── uninstall.manifest
+├── src
+│   ├── app.py
+│   ├── server.py
+│   ├── version.py
+│   ├── core
+│   │   ├── clients.py
+│   │   ├── detect.py
+│   │   ├── doc.py
+│   │   ├── geodat.py
+│   │   ├── model.py
+│   │   ├── mrs.py
+│   │   ├── protobuf.py
+│   │   └── textfmt.py
+│   └── web
+│       ├── app.js
+│       ├── icon.png
+│       ├── index.html
+│       ├── strings.js
+│       └── style.css
+├── tests
+│   ├── test_api.py
+│   ├── test_clients.py
+│   ├── test_conversions.py
+│   ├── test_core.py
+│   ├── test_paste.py
+│   ├── test_qx_list.py
+│   ├── test_roundtrip.py
+│   ├── test_strings.py
+│   ├── test_tabs.py
+│   ├── test_types.py
+│   ├── test_version.py
+│   └── verify_packaged.py
+├── tools
+│   ├── check-rules.cmd
+│   ├── extract_icon.py
+│   ├── make_icon.py
+│   └── roundtrip.py
+├── RuleForge.spec
+├── requirements-build.txt
+├── README.md
+├── LICENSE
+├── .gitignore
+└── .gitattributes
 ```
+
+`build/version_info.txt` 不进仓库，由 `build/build.ps1` 在构建时生成。
 
 ### 本地构建
 
