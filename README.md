@@ -79,8 +79,8 @@ MRS 只支持 domain / ipcidr 两种 behavior；classical 的 `.mrs` 会明确�
 
 **安装包（推荐）**
 
-1. 到 [Actions](https://github.com/kakbga/Geodat-Editor/actions) 找最新一次成功的 `build`，
-   下载 **Artifacts → RuleForge-<版本>-windows-x64**，解压得到 `RuleForge_<版本>_x64-setup.exe`
+1. 到 [Releases](https://github.com/kakbga/Geodat-Editor/releases/latest) 下载最新的 `RuleForge_<版本>_x64-setup.exe`
+   （每次成功打包都会自动创建或更新对应版本的 Release；Actions 的 **Artifacts** 里也保留同样的文件）
 2. 双击运行；SmartScreen 提示「未知发布者」→ 更多信息 → 仍要运行（未签名，正常现象）
 3. UAC 提示 → 是
 4. 安装向导里可以**选择安装路径**，默认 `C:\Program Files\RuleForge`
@@ -385,9 +385,10 @@ APP_VERSION = "2.7.5"
 | `RuleForge_<版本>_x64-setup.exe` 文件名、安装向导、注册表 `DisplayVersion` | `build.ps1` 读出后传给 NSIS |
 | 便携版安装器 `install.ps1` | 读包里的 `version.txt`（构建时写入） |
 | CI 产物名 `RuleForge-<版本>-windows-x64` | 工作流读取 `src/version.py` |
+| GitHub Release 标签 `v<版本>` | 工作流读取 `src/version.py` 自动创建/更新 |
 
 `tests/test_version.py` 会校验「所有地方是否都和 `src/version.py` 一致」，CI 上也会跑；
-打 tag 发布时，工作流还会校验 `git tag vX.Y.Z` 与版本文件是否匹配。
+手动推送 `vX.Y.Z` 标签时，工作流仍会校验 tag 与版本文件是否匹配；平时每次构建会自动发布，不需要手动打 tag。
 
 ## 卸载
 
@@ -420,7 +421,7 @@ APP_VERSION = "2.7.5"
 Geodat Editor                仓库根目录
 ├── .github
 │   └── workflows
-│       └── build.yml        CI：跑测试 → 打包 → 上传产物
+│       └── build.yml        CI：跑测试 → 打包 → 上传产物 → 发布 Releases
 ├── assets                   图标与截图
 │   ├── icon-256.png         文档用 PNG
 │   ├── icon-source.png      图标主图（512px，透明圆角）
@@ -515,12 +516,17 @@ dist\RuleForge_<版本>_x64-portable.zip   便携版
 
 仓库自带 [`.github/workflows/build.yml`](.github/workflows/build.yml)，在 Windows 运行器上自动：
 
-装 Python 依赖 → 从 NuGet 拉 WebView2 SDK → 装 NSIS → 跑全部测试 → 打包 → 上传产物。
+装 Python 依赖 → 从 NuGet 拉 WebView2 SDK → 装 NSIS → 跑全部测试 → 打包 → 上传产物 → 发布或更新 Releases。
 
-触发：推送 `main`、提交 PR、或手动 **Run workflow**（手动运行时可取消勾选「同时打包便携版 ZIP」，只出安装包）。产物在 Actions 的
-**Artifacts → RuleForge-<版本>-windows-x64**（例如 RuleForge-2.7.5-windows-x64）。
+触发：推送 `main`、推送 `v*` 标签、或手动 **Run workflow**（手动运行时可取消勾选「同时打包便携版 ZIP」，只出安装包）。
+PR 只构建和验证，不发布 Release。
 
-打 `v*` 标签（`git tag v2.7.5 && git push origin v2.7.5`）会自动把两个文件附到 GitHub Release。
+- 每次成功的构建都会发布到 GitHub **Releases**，标签为 `v<src/version.py 的版本>`（例如 `v2.8.0`）。
+  该版本的 Release 不存在时会自动创建并打标签；已存在时更新说明和资产。
+- 同版本号再次构建：同名资产（安装包 / 便携包）会被覆盖；本次构建没有产出的旧资产
+  （例如这次没打便携包）也会从该 Release 移除。
+- `src/version.py` 仍然是版本号唯一来源；平时不需要手动打 tag。
+- Actions 的 **Artifacts → RuleForge-<版本>-windows-x64** 也会保留同样产物。
 
 ### 测试
 
