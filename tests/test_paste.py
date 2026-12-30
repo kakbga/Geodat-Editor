@@ -139,10 +139,12 @@ def main():
         ("mihomo:yaml-rules", 'DOMAIN,b.com', ("full", "b.com")),
         ("mihomo:yaml-domain", "+.p.com", ("pattern", "+.p.com")),
         ("mihomo:yaml-domain", ".onlysub.p.com", ("pattern", ".onlysub.p.com")),
-        ("mihomo:yaml-domain", "*.wild.p.com", ("wildcard", "*.wild.p.com")),
-        ("mihomo:yaml-domain", "sub.*.mid.p.com", ("wildcard", "sub.*.mid.p.com")),
+        ("mihomo:yaml-domain", "*.wild.p.com", ("pattern", "*.wild.p.com")),
+        ("mihomo:yaml-domain", "sub.*.mid.p.com", ("pattern", "sub.*.mid.p.com")),
         ("mihomo:yaml-domain", "exact.p.com", ("full", "exact.p.com")),
         ("mihomo:yaml-ipcidr", "10.0.0.0/8", ("cidr", "10.0.0.0/8")),
+        ("mihomo:domain-text", "*.wild.t.com", ("pattern", "*.wild.t.com")),
+        ("mihomo:domain-text", "exact.t.com", ("full", "exact.t.com")),
         ("qx:list", "host-keyword, ads, REJECT", ("keyword", "ads")),
         ("surge:list", "DOMAIN-SUFFIX,c.com", ("domain", "c.com")),
         ("surge:conf", "DOMAIN,d.com", ("full", "d.com")),
@@ -172,6 +174,16 @@ def main():
           result["added"] == 2 and not result["invalid"]
           and types_of(provider_doc) == [("pattern", "+.p.com"), ("full", "q.com")],
           f'{result["added"]} {types_of(provider_doc)}')
+
+    domain_set_doc = docmod.new_document("domain-set", "yaml", "domain-set-auto")
+    domain_set_doc.paste(0, "*.wild.d.com\nexact.d.com\n+.plus.d.com\n.sub.d.com\n")
+    check("domain-set paste uses pattern semantics",
+          types_of(domain_set_doc) == [
+              ("pattern", "*.wild.d.com"),
+              ("pattern", "exact.d.com"),
+              ("pattern", "+.plus.d.com"),
+              ("pattern", ".sub.d.com"),
+          ], str(types_of(domain_set_doc)))
 
     # a whole mihomo rule-provider payload block (with header and quoted lines)
     yaml_block = "\n".join([
@@ -252,10 +264,10 @@ def main():
                              ("domain", "plain.com")],
           str(types_of(bare)))
 
-    # `DOMAIN,*.x` means a wildcard rule, not an exact domain
+    # `DOMAIN,*.x` is a literal DOMAIN rule (only DOMAIN-WILDCARD is a glob)
     wild = docmod.new_document("rules", "list", "wild")
     wild.paste(0, "DOMAIN,*.cdn.com")
-    check("DOMAIN with *. becomes wildcard", types_of(wild) == [("wildcard", "*.cdn.com")],
+    check("DOMAIN with * stays literal", types_of(wild) == [("full", "*.cdn.com")],
           str(types_of(wild)))
 
     # --- regex that contains commas ----------------------------------------

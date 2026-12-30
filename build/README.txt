@@ -39,7 +39,8 @@ RuleForge 规则文件编辑器
 * 创建：点「创建」选类型（geosite、geoip、域名集、IP 集、规则集）和格式
 * 编辑：双击规则内容或分类名直接改；双击只读行不会生效
 * 搜索：左上搜索分类名，表格上方搜索规则内容；Ctrl+F 直接聚焦
-* 反查：输入域名或 IP，列出所有会命中的规则，可一键定位
+* 反查：输入域名或 IP，列出能直接判定的域名 / IP 原子规则，可一键定位
+  （GEOSITE / GEOIP / RULE-SET / MATCH / 逻辑规则、来源 IP 和需 DNS 的规则不参与）
 * 批量粘贴：Ctrl+V，支持自动识别 / 按客户端格式 / 指定类型，重复项自动跳过
 * 多标签：顶栏可以同时打开多个文件，「＋」开一个新的空白起始页
 * 全部分类：点左侧最上面的「全部分类」，跨分类浏览并多出「分类」列（只读）
@@ -75,7 +76,7 @@ RuleForge 规则文件编辑器
 规则类型（16 种，编辑时下拉按层分组）
 ------------------------------------
 L1 匹配原子  DOMAIN-SUFFIX  DOMAIN  DOMAIN-KEYWORD  DOMAIN-REGEX  DOTLESS
-             DOMAIN-WILDCARD  PATTERN  IP-CIDR          （可写入 DAT / MRS）
+             DOMAIN-WILDCARD  PATTERN  IP-CIDR          （可写入 DAT，MRS/域名集写可表达的子集）
 L2 引用      GEOSITE  GEOIP  RULE-SET                    （只能在规则行格式里）
 L3 环境/逻辑 PROCESS  PORT  NETWORK  LOGIC
 L4 原样保留  RULE                                        （未识别行，整行只读）
@@ -94,7 +95,9 @@ RuleForge 只产出规则集文件，策略请写在主配置里，例如：
 --------
 * 超过 30 MB 的文件会先确认，超过 200 MB 直接拒绝
 * 一次最多复制 500000 条，超出会提示只复制了前 500000 条
-* .mrs 只能保存域名后缀 / 精确 / 子域 / 单层通配和 IP 段，keyword / regexp / dotless 会跳过并提示
+* .mrs 只能保存域名集规则和 IP 段；keyword / regexp、引用，以及不能等价转换的
+  DOMAIN-WILDCARD 通配会跳过并提示（DOMAIN-WILDCARD 的 * 可跨点、? 单字符，
+  与域名集 PATTERN 的单层 * 不是同一种语法）
 * classical 类型的 .mrs 不支持解析（mihomo 本身也不支持）
 * geosite 的 @属性 只在 DAT / TXT 中保留，YAML / MRS / QX 不承载
 * 导出是「另存」，不会覆盖原文件

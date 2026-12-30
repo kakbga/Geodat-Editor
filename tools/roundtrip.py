@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.join(ROOT, "vendor"))
 sys.path.insert(0, ROOT)
 
-from core import clients, detect, doc as docmod, mrs as mrsmod  # noqa: E402
+from core import clients, detect, doc as docmod, model, mrs as mrsmod  # noqa: E402
 
 EXTENSIONS = (".dat", ".mrs", ".list", ".txt", ".yaml", ".yml", ".conf")
 
@@ -62,7 +62,7 @@ def _literal_labels(text: str) -> list[str] | None:
     return labels
 
 
-def _wildcard_from_regex(value: str) -> str | None:
+def _label_wildcard_from_regex(value: str) -> str | None:
     if not (value.startswith("^") and value.endswith("$")):
         return None
     pieces = value[1:-1].split(r"\.")
@@ -81,12 +81,52 @@ def _wildcard_from_regex(value: str) -> str | None:
     return ".".join(labels)
 
 
+def _glob_from_regex(value: str) -> str | None:
+    """Decode the regexp RuleForge emits for a DOMAIN-WILDCARD glob."""
+    if not (value.startswith("^") and value.endswith("$")):
+        return None
+    body = value[1:-1]
+    out, i = [], 0
+    while i < len(body):
+        ch = body[i]
+        if body.startswith(".*", i):
+            out.append("*")
+            i += 2
+        elif ch == ".":
+            out.append("?")
+            i += 1
+        elif ch == "\\":
+            if i + 1 >= len(body):
+                return None
+            out.append(body[i + 1])
+            i += 2
+        elif ch in "[](){}|+^$?*":
+            return None
+        else:
+            out.append(ch)
+            i += 1
+    glob = "".join(out)
+    if "*" not in glob and "?" not in glob:
+        return None
+    return glob
+
+
 def _subdomain_from_regex(value: str) -> str | None:
     match = SUBDOMAIN_REGEX_RE.match(value)
     if not match:
         return None
     labels = _literal_labels(match.group(1))
     return ".".join(labels) if labels else None
+
+
+def _canonical_wildcard(value: str) -> tuple:
+    """Canonical identity for a DOMAIN-WILDCARD glob."""
+    as_set = model.wildcard_as_domain_set(value)
+    if as_set is not None:
+        if as_set.startswith("."):
+            return ("subdomain", as_set[1:])
+        return ("full", as_set)
+    return ("glob", value)
 
 
 def canonical(entry: dict) -> tuple:
@@ -103,8 +143,8 @@ def canonical(entry: dict) -> tuple:
             return ("domain", value[2:])
         if value.startswith("."):
             return ("subdomain", value[1:])
-        if any(label == "*" for label in value.split(".")):
-            return ("wildcard", value[2:] if value.startswith("*.") else value)
+        if model.pattern_has_wildcard(value):
+            return ("label", value)
         return ("full", value)
     if etype == "rule":
         # Surge writes MATCH as FINAL; the meaning is identical
@@ -119,14 +159,17 @@ def canonical(entry: dict) -> tuple:
         # written as the regexp ^value$ (a hostname without dots)
         return ("regexp", "^" + value + "$")
     if etype == "wildcard":
-        return ("wildcard", value[2:] if value.startswith("*.") else value)
+        return _canonical_wildcard(value)
     if etype == "regexp":
-        wildcard = _wildcard_from_regex(value)
-        if wildcard is not None:
-            return ("wildcard", wildcard[2:] if wildcard.startswith("*.") else wildcard)
+        label = _label_wildcard_from_regex(value)
+        if label is not None:
+            return ("label", label)
         subdomain = _subdomain_from_regex(value)
         if subdomain is not None:
             return ("subdomain", subdomain)
+        glob = _glob_from_regex(value)
+        if glob is not None:
+            return _canonical_wildcard(glob)
     return (etype, value)
 
 

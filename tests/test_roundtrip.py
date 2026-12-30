@@ -40,13 +40,17 @@ def canonical_checks():
 
     wildcard = {"type": "wildcard", "value": "*.cdn.com"}
     pattern = {"type": "pattern", "value": "*.cdn.com"}
-    regex = {"type": "regexp", "value": "^[^.]+\.cdn\.com$"}
+    label_regex = {"type": "regexp", "value": r"^[^.]+\.cdn\.com$"}
+    glob_regex = {"type": "regexp", "value": r"^.*\.cdn\.com$"}
     plain_regex = {"type": "regexp", "value": "^a{1,2}$"}
 
-    check("wildcard == pattern", canonical(wildcard) == canonical(pattern),
+    check("DOMAIN-WILDCARD is not a label pattern",
+          canonical(wildcard) != canonical(pattern),
           f"{canonical(wildcard)} vs {canonical(pattern)}")
-    check("wildcard == DAT regex", canonical(wildcard) == canonical(regex),
-          f"{canonical(wildcard)} vs {canonical(regex)}")
+    check("label pattern == label DAT regex", canonical(pattern) == canonical(label_regex),
+          f"{canonical(pattern)} vs {canonical(label_regex)}")
+    check("DOMAIN-WILDCARD == glob DAT regex", canonical(wildcard) == canonical(glob_regex),
+          f"{canonical(wildcard)} vs {canonical(glob_regex)}")
     check("ordinary regex stays distinct", canonical(plain_regex) != canonical(wildcard),
           str(canonical(plain_regex)))
     subdomain = {"type": "pattern", "value": ".onlysub.com"}
@@ -118,6 +122,18 @@ def main():
     check("yaml provider round-trips", result.returncode == 0,
           result.stdout.strip().splitlines()[-1:])
     check("yaml provider has no BUG/ERROR",
+          "BUG" not in result.stdout and "ERROR" not in result.stdout,
+          result.stdout.strip()[-160:])
+
+    globs = os.path.join(work, "globs.list")
+    with open(globs, "w", encoding="utf-8") as fh:
+        fh.write("DOMAIN-WILDCARD,*.example.com\n"
+                 "DOMAIN-WILDCARD,api-?.example.com\n"
+                 "DOMAIN-REGEX,^\\S+$\n")
+    result = run(globs)
+    check("DOMAIN-WILDCARD / regex sample round-trips", result.returncode == 0,
+          result.stdout.strip().splitlines()[-1:])
+    check("DOMAIN-WILDCARD / regex sample has no BUG/ERROR",
           "BUG" not in result.stdout and "ERROR" not in result.stdout,
           result.stdout.strip()[-160:])
 

@@ -93,6 +93,7 @@ PASTE_TABLE = [
     ("mihomo", "yaml-rules", "YAML · rules（规则行）"),
     ("mihomo", "yaml-domain", "YAML · domain（域名集）"),
     ("mihomo", "yaml-ipcidr", "YAML · ipcidr（IP 集）"),
+    ("mihomo", "domain-text", "Mihomo 域名集文本（每行模式，裸值=精确）"),
     ("v2ray", "geosite-text", "geosite 规则行（domain:x / full:x）"),
     ("v2ray", "geoip-text", "geoip IP 段（10.0.0.0/8）"),
     ("qx", "list", "规则集（.list，host-suffix）"),

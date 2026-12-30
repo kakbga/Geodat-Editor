@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+from functools import lru_cache
 from typing import Iterable
 
 # ---------------------------------------------------------------------------
@@ -48,11 +49,11 @@ TYPE_META = {
     },
     "wildcard": {
         "group": "L1", "label": "DOMAIN-WILDCARD", "token": "DOMAIN-WILDCARD",
-        "param": "单层通配，如 *.example.com", "dat": True, "mrs": True,
+        "param": "路由规则通配：* 任意字符（含点），? 单字符", "dat": True, "mrs": False,
     },
     "pattern": {
         "group": "L1", "label": "PATTERN", "token": None,
-        "param": "mihomo 写法：+.example.com（含子域）/ .example.com（仅子域）/ *.example.com（单层）/ example.com（精确）",
+        "param": "mihomo 域名集写法：+.example.com（含子域）/ .example.com（仅子域）/ *.example.com（单层）/ example.com（精确）",
         "dat": True, "mrs": True,
     },
     "cidr": {
@@ -130,6 +131,85 @@ def readonly_type(etype: str) -> bool:
     return bool(meta and meta.get("readonly"))
 
 _DOMAIN_RE = re.compile(r"^[a-z0-9_*+.\-]+$")
+_DOMAIN_LABEL_RE = re.compile(r"^[a-z0-9_\-]+$")
+
+
+def domain_set_value(value: str) -> str | None:
+    """Normalise one item of a mihomo `behavior: domain` rule-set.
+
+    Domain-set syntax follows mihomo's DomainSetBuilder:
+
+      example.com        exact match
+      +.example.com      the domain itself and all subdomains
+      .example.com       subdomains only (the apex is not matched)
+      *.example.com      `*` matches exactly one label, at any position
+
+    Returns None for invalid patterns (or for prefix + wildcard combinations
+    that RuleForge does not model).
+    """
+    text = (value or "").strip().lower()
+    if not text or text.endswith(".") or any(ch in text for ch in " \t\r\n,"):
+        return None
+    prefix, body = "", text
+    if text.startswith("+."):
+        prefix, body = "+.", text[2:]
+    elif text.startswith("."):
+        prefix, body = ".", text[1:]
+    if not body:
+        return None
+    labels = body.split(".")
+    has_wildcard = False
+    for label in labels:
+        if not label:
+            return None
+        if label == "*":
+            has_wildcard = True
+            continue
+        if "*" in label or "+" in label:
+            return None
+        if not _DOMAIN_LABEL_RE.match(label):
+            return None
+    if prefix and has_wildcard:
+        return None
+    return prefix + ".".join(labels)
+
+
+def wildcard_as_domain_set(value: str) -> str | None:
+    """Translate a DOMAIN-WILDCARD glob to domain-set syntax when equivalent.
+
+    A literal glob is just an exact domain; `*.example.com` (glob) matches
+    all subdomains and no apex, which is domain-set `.example.com`.  Other
+    globs (including `?` or `*` inside a label) are not equivalent and return
+    None.
+    """
+    text = (value or "").strip().lower()
+    if not text:
+        return None
+    if "*" not in text and "?" not in text:
+        return domain_set_value(text)
+    if text.startswith("*.") and not any(ch in text[2:] for ch in "*?+"):
+        return domain_set_value("." + text[2:])
+    return None
+
+
+def domain_set_entry_value(entry: dict) -> str | None:
+    """Internal entry -> mihomo domain-set payload value, or None if unsupported."""
+    etype = entry.get("type")
+    value = entry.get("value", "")
+    if etype in ("domain", "domain2"):
+        if any(ch in value for ch in "*?+"):
+            return None
+        value = "+." + value
+    elif etype in ("full", "dotless"):
+        if any(ch in value for ch in "*?+"):
+            return None
+    elif etype == "pattern":
+        return domain_set_value(value)
+    elif etype == "wildcard":
+        return wildcard_as_domain_set(value)
+    else:
+        return None
+    return domain_set_value(value)
 
 
 def normalize_domain(value: str) -> str:
@@ -273,20 +353,18 @@ def normalize_entry(entry: dict) -> dict:
     elif etype == "keyword":
         out["value"] = _strip_rule_prefix(value).lower()
     elif etype == "wildcard":
-        text = _strip_rule_prefix(value)
-        if text.startswith("+."):
-            text = "*." + text[2:]
-        elif text.startswith(".") and not text.startswith("*."):
-            text = "*" + text
-        out["value"] = normalize_domain(text)
-        if "*" not in out["value"]:
-            raise ValueError(f"通配规则需要 *: {value}")
+        text = _strip_rule_prefix(value).strip().lower().rstrip(".")
+        if not text or any(ch.isspace() for ch in text) or "," in text:
+            raise ValueError(f"通配规则包含非法字符: {value}")
+        if not re.fullmatch(r"[a-z0-9_\-.*?]+", text):
+            raise ValueError(f"通配规则包含非法字符: {value}")
+        out["value"] = text
     elif etype == "pattern":
         out["value"] = normalize_domain(_strip_rule_prefix(value))
         if " " in out["value"] or "," in out["value"]:
             raise ValueError(f"域名模式包含非法字符: {value}")
-        if out["value"] in ("+.", ".", "*."):
-            raise ValueError(f"域名模式不完整: {value}")
+        if domain_set_value(out["value"]) is None:
+            raise ValueError(f"域名模式无效: {value}")
     elif etype == "regexp":
         out["value"] = _strip_rule_prefix(value)
         try:
@@ -306,7 +384,14 @@ def normalize_entry(entry: dict) -> dict:
             raise ValueError(f"GEOIP 代码无效: {value}")
         out["value"] = text
     elif etype in ("rule-set", "process", "port", "network"):
-        out["value"] = _param_value(value)
+        if (etype == "process" and out.get("token") in
+                ("PROCESS-NAME-REGEX", "PROCESS-PATH-REGEX")):
+            # regex payloads may contain commas; the target is the last column
+            out["value"] = value.strip()
+            if not out["value"]:
+                raise ValueError("规则内容为空")
+        else:
+            out["value"] = _param_value(value)
     elif etype in ("logic", "rule"):
         out["value"] = value
     return out
@@ -385,8 +470,10 @@ def geosite_encode(entry: dict) -> tuple[int, str, list[str]]:
     if etype == "dotless":
         return 0, "dotless:" + value, attrs
     if etype == "wildcard":
-        # geosite has no wildcard label; a regexp is the closest faithful encoding.
-        return 1, _wildcard_pattern_regex(value), attrs
+        # DOMAIN-WILDCARD uses glob wildcards; geosite can carry the equivalent regexp.
+        if "*" not in value and "?" not in value:
+            return 3, value, attrs
+        return 1, _glob_pattern_regex(value), attrs
     if etype == "pattern":
         # mihomo pattern syntax -> geosite domain/full/regexp
         if value.startswith("+."):
@@ -394,7 +481,7 @@ def geosite_encode(entry: dict) -> tuple[int, str, list[str]]:
         if value.startswith("."):
             return 1, _subdomain_pattern_regex(value[1:]), attrs
         if pattern_has_wildcard(value):
-            return 1, _wildcard_pattern_regex(value), attrs
+            return 1, _label_wildcard_regex(value), attrs
         return 3, value, attrs
     if etype == "rule":
         raise ValueError("classical 规则无法写入 geosite .dat")
@@ -406,11 +493,24 @@ def pattern_has_wildcard(value: str) -> bool:
     return any(label == "*" for label in value.split("."))
 
 
-def _wildcard_pattern_regex(value: str) -> str:
+def _label_wildcard_regex(value: str) -> str:
     labels = value.split(".")
     body = r"\.".join("[^.]+" if label == "*" else re.escape(label)
                       for label in labels)
     return "^" + body + "$"
+
+
+def _glob_pattern_regex(value: str) -> str:
+    """DOMAIN-WILDCARD glob (* / ?, crossing dots) -> regexp."""
+    out = []
+    for ch in value:
+        if ch == "*":
+            out.append(".*")
+        elif ch == "?":
+            out.append(".")
+        else:
+            out.append(re.escape(ch))
+    return "^" + "".join(out) + "$"
 
 
 def _subdomain_pattern_regex(base: str) -> str:
@@ -474,6 +574,7 @@ QX_TOKEN_TYPES = {
 }
 
 LOGIC_TOKENS = ("AND", "OR", "NOT")
+REGEX_RULE_TOKENS = ("DOMAIN-REGEX", "PROCESS-NAME-REGEX", "PROCESS-PATH-REGEX")
 PORT_RANGE_RE = re.compile(r"^[0-9]+(-[0-9]+)?(/[0-9]+(-[0-9]+)?)*$")
 
 
@@ -515,21 +616,75 @@ def _atom_token(etype: str, value: str) -> str:
 
 
 def _pattern_token(value: str) -> str:
+    if pattern_has_wildcard(value) or "*" in value or "?" in value:
+        # A domain-set `*` is one label; DOMAIN-WILDCARD `*` crosses dots.
+        # They are not interchangeable, so do not rewrite wildcard patterns
+        # into classical rule lines.
+        return ""
     if value.startswith("+."):
         return f"DOMAIN-SUFFIX,{value[2:]}"
     if value.startswith("."):
-        # a subdomain-only pattern (apex excluded) has no classical Clash token
-        return ""
-    if pattern_has_wildcard(value):
-        return f"DOMAIN-WILDCARD,{value}"
+        # a subdomain-only pattern (apex excluded) is a glob `*.example.com`
+        return f"DOMAIN-WILDCARD,*.{value[1:]}"
     return f"DOMAIN,{value}"
 
 
-def parse_clash_rule(line: str) -> dict:
+def _looks_like_regex_target(token: str) -> bool:
+    """Heuristic for pasted config lines: does the last column look like a target?"""
+    if not token:
+        return False
+    return not any(ch in token for ch in "^$\\[](){}*+?|")
+
+
+def _parse_regex_rule(head: str, text: str, etype: str,
+                      target: bool | None) -> dict:
+    """Parse a regex-bearing rule, where commas can be part of the payload.
+
+    `target=True` means a full config rule (`rules:` / `.conf`), where the
+    trailing column is the target/proxy. `target=False` means a rule-provider
+    payload, where everything after the token belongs to the regex.
+    `None` uses a conservative heuristic for pasted/unknown text.
+    """
+    if target is False and head in REGEX_RULE_TOKENS:
+        payload = text.split(",", 1)[1].strip() if "," in text else ""
+        policy = None
+    else:
+        work = [part.strip() for part in text.split(",")]
+        if len(work) >= 3 and work[-1] == "":
+            work = work[:-1]
+        if len(work) < 2:
+            return {"type": "rule", "value": text}
+        if target is True and len(work) >= 3:
+            payload = ",".join(work[1:-1])
+            policy = work[-1] or None
+        elif target is None and len(work) >= 3 and _looks_like_regex_target(work[-1]):
+            payload = ",".join(work[1:-1])
+            policy = work[-1]
+        else:
+            payload = ",".join(work[1:])
+            policy = None
+    payload = payload.strip()
+    if not payload:
+        return {"type": "rule", "value": text}
+    entry = {"type": "regexp", "value": payload}
+    if head in ("PROCESS-NAME-REGEX", "PROCESS-PATH-REGEX"):
+        entry = {"type": "process", "value": payload, "token": head}
+    if policy:
+        entry["policy"] = policy
+    try:
+        return normalize_entry(entry)
+    except ValueError:
+        return {"type": "rule", "value": text}
+
+
+def parse_clash_rule(line: str, target: bool | None = None) -> dict:
     """Classify one Clash rule line into an L1/L2/L3/L4 entry.
 
     Extra columns are kept: "DOMAIN-SUFFIX,x,PROXY" -> policy=PROXY, and
     "IP-CIDR,x,DIRECT,no-resolve" -> policy=DIRECT, options=[no-resolve].
+
+    `target` controls regex-bearing rules: True = a full config rule with a
+    trailing target, False = rule-provider payload, None = heuristic.
     """
     text = line.strip()
     if not text:
@@ -570,20 +725,11 @@ def parse_clash_rule(line: str) -> dict:
     if not etype or len(parts) < 2 or not parts[1]:
         return {"type": "rule", "value": text}
 
-    if etype == "regexp":
-        # a regex can contain commas (^a{1,2}$), so keep everything after the token;
-        # only a trailing comma (an empty extra column) is dropped
-        raw = text.split(",", 1)[1].strip() if "," in text else ""
-        if raw.endswith(","):
-            raw = raw[:-1].rstrip()
-        if raw:
-            return normalize_entry({"type": "regexp", "value": raw})
-        return {"type": "rule", "value": text}
+    if etype == "regexp" or head in REGEX_RULE_TOKENS:
+        return _parse_regex_rule(head, text, etype,
+                                 target if head in REGEX_RULE_TOKENS else None)
 
     value = parts[1]
-    # `DOMAIN,*.example.com` is a wildcard rule, not an exact-match domain
-    if etype in ("domain", "full") and value.startswith("*."):
-        etype = "wildcard"
     if etype == "port":
         if not PORT_RANGE_RE.match(value):
             return {"type": "rule", "value": text}
@@ -621,8 +767,8 @@ def rule_kind_of(line: str) -> str:
 
 # ------------------------------------------------------------------ reverse lookup
 
-def _wildcard_match(pattern: str, host: str) -> bool:
-    """Match a mihomo-style wildcard where '*' stands for exactly one label."""
+def _label_wildcard_match(pattern: str, host: str) -> bool:
+    """Match a domain-set pattern where '*' stands for exactly one label."""
     pattern_labels = pattern.lower().split(".")
     host_labels = host.lower().split(".")
     if len(pattern_labels) != len(host_labels):
@@ -633,6 +779,26 @@ def _wildcard_match(pattern: str, host: str) -> bool:
         if left != right:
             return False
     return True
+
+
+@lru_cache(maxsize=2048)
+def _glob_regex(pattern: str) -> re.Pattern:
+    out = []
+    for ch in pattern:
+        if ch == "*":
+            out.append(".*")
+        elif ch == "?":
+            out.append(".")
+        else:
+            out.append(re.escape(ch))
+    return re.compile("^" + "".join(out) + "$", re.IGNORECASE)
+
+
+def _wildcard_match(pattern: str, host: str) -> bool:
+    """Match DOMAIN-WILDCARD globs: '*' any characters, '?' one character."""
+    if not pattern:
+        return not host
+    return _glob_regex(pattern.lower()).match(host.lower()) is not None
 
 
 def _clash_match(rule: str, host: str, ip) -> bool:
@@ -653,7 +819,7 @@ def _clash_match(rule: str, host: str, ip) -> bool:
         return value in host
     if kind == "DOMAIN-REGEX":
         try:
-            return re.search(parts[1], host) is not None
+            return re.search(parts[1], host, re.IGNORECASE) is not None
         except re.error:
             return False
     if kind == "DOMAIN-WILDCARD":
@@ -669,12 +835,24 @@ def ip_in_cidr(ip_text: str, cidr: str) -> bool:
         return False
 
 
+def is_destination_cidr(entry: dict) -> bool:
+    """True when a cidr entry matches the destination IP (not the source)."""
+    if entry.get("type") != "cidr":
+        return False
+    if (entry.get("token") or "").upper() == "SRC-IP-CIDR":
+        return False
+    if any(str(opt).lower() == "src" for opt in entry.get("options") or []):
+        return False
+    return True
+
+
 def domain_matches(entry: dict, host: str) -> bool:
     """Does a domain (or IP string) match this rule entry?"""
     host = host.strip().lower().rstrip(".")
     etype = entry.get("type")
-    value = (entry.get("value") or "").strip().lower()
-    if not host or not value:
+    raw_value = (entry.get("value") or "").strip()
+    value = raw_value.lower()
+    if not host or not raw_value:
         return False
     if etype == "domain":
         return host == value or host.endswith("." + value)
@@ -694,11 +872,13 @@ def domain_matches(entry: dict, host: str) -> bool:
             base = value[1:]
             return host.endswith("." + base)
         if pattern_has_wildcard(value):
-            return _wildcard_match(value, host)
+            return _label_wildcard_match(value, host)
         return host == value
     if etype == "regexp":
         try:
-            return re.search(value, host) is not None
+            # mihomo compiles regexps with IgnoreCase but keeps the pattern
+            # intact; lowercasing it here would turn \S into \s and break it.
+            return re.search(raw_value, host, re.IGNORECASE) is not None
         except re.error:
             return False
     if etype == "rule":

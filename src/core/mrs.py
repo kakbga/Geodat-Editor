@@ -28,6 +28,8 @@ from __future__ import annotations
 import ipaddress
 import struct
 
+from . import model
+
 try:
     import zstandard as _zstd
 except Exception:  # pragma: no cover - dependency guard
@@ -417,20 +419,11 @@ def write_mrs(behavior: str, entries: list[dict]) -> bytes:
     if behavior == "domain":
         patterns = []
         for entry in entries:
-            etype = entry.get("type")
-            value = entry.get("value", "")
-            if etype == "pattern":
-                patterns.append(value)
-            elif etype == "domain":
-                patterns.append("+." + value)
-            elif etype == "full":
-                patterns.append(value)
-            elif etype == "domain2":
-                patterns.append("+." + value)
-            elif etype == "wildcard":
+            value = model.domain_set_entry_value(entry)
+            if value is not None:
                 patterns.append(value)
         if not patterns:
-            raise MrsError("没有可写入 mihomo 的域名规则（仅支持域名/后缀/通配）")
+            raise MrsError("没有可写入 mihomo 的域名规则（仅支持域名集能表达的域名规则）")
         payload = _build_domain_bin(patterns)
         count = len(patterns)
     else:
@@ -452,6 +445,8 @@ def skipped_for_mrs(entries: list[dict]) -> dict[str, int]:
     bad: dict[str, int] = {}
     for entry in entries:
         etype = entry.get("type")
-        if etype not in ("pattern", "domain", "full", "domain2", "wildcard", "cidr"):
+        if etype == "cidr":
+            continue
+        if model.domain_set_entry_value(entry) is None:
             bad[etype] = bad.get(etype, 0) + 1
     return bad

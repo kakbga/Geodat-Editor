@@ -121,7 +121,6 @@ DOMAIN_SET = {
     "name": "dom.mrs", "kind": "domain-set", "format": "mrs",
     "categories": [{"name": "dom", "entries": [
         {"type": "pattern", "value": "+.google.com"},
-        {"type": "pattern", "value": "*.wild.com"},
         {"type": "pattern", "value": "exact.com"},
     ]}],
 }

@@ -109,7 +109,7 @@ def main() -> int:
               ("pattern", "+.a.com"),
               ("full", "b.com"),
               ("pattern", ".sub.a.com"),
-              ("wildcard", "sub.*.a.com"),
+              ("pattern", "sub.*.a.com"),
           ], f'{provider["kind"]} {provider_got}')
     ip_provider = detect.load_any(
         b'payload:\n  - "10.0.0.0/8"\n  - "2001:db8::/32"\n', "ip.yaml")
@@ -119,6 +119,25 @@ def main() -> int:
               ("cidr", "10.0.0.0/8"),
               ("cidr", "2001:db8::/32"),
           ], f'{ip_provider["kind"]} {ip_provider_got}')
+    yaml_rules = detect.load_any(
+        b'rules:\n  - "DOMAIN-REGEX,^a{1,2}$,PROXY"\n', "rules.yaml")
+    yaml_payload = detect.load_any(
+        b'payload:\n  - "DOMAIN-REGEX,^a{1,2}$,PROXY"\n', "payload.yaml")
+    rules_entry = yaml_rules["categories"][0]["entries"][0]
+    payload_entry = yaml_payload["categories"][0]["entries"][0]
+    check("yaml rules: regex target is last",
+          rules_entry.get("value") == "^a{1,2}$" and rules_entry.get("policy") == "PROXY",
+          str(rules_entry))
+    check("yaml payload: regex keeps commas",
+          payload_entry.get("value") == "^a{1,2}$,PROXY" and "policy" not in payload_entry,
+          str(payload_entry))
+    conf_regex = detect.load_any(b"DOMAIN-REGEX,^a$,PROXY\n", "x.conf")
+    list_regex = detect.load_any(b"DOMAIN-REGEX,^a$,PROXY\n", "x.list")
+    conf_entry = conf_regex["categories"][0]["entries"][0]
+    list_entry = list_regex["categories"][0]["entries"][0]
+    check(".conf regex has a target", conf_entry.get("policy") == "PROXY", str(conf_entry))
+    check(".list regex is payload", list_entry.get("value") == "^a$,PROXY"
+          and "policy" not in list_entry, str(list_entry))
 
     # ---- document editing
     d = docmod.from_loaded(geosite_doc())

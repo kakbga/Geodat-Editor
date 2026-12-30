@@ -105,10 +105,12 @@ def main():
         "categories": [{"name": "c", "entries": [
             {"type": "domain", "value": "suffix.com"},
             {"type": "full", "value": "exact.com"},
-            {"type": "wildcard", "value": "*.wild.com"},
+            {"type": "pattern", "value": "*.wild.com"},
             {"type": "pattern", "value": "+.plus.com"},
             {"type": "pattern", "value": ".subonly.com"},
             {"type": "pattern", "value": "sub.*.middle.com"},
+            {"type": "wildcard", "value": "*.glob.com"},
+            {"type": "wildcard", "value": "api-?.glob.com"},
             {"type": "dotless", "value": "localhost"},
             {"type": "keyword", "value": "kw"},
         ]}],
@@ -122,11 +124,13 @@ def main():
         '  - "+.plus.com"',
         '  - ".subonly.com"',
         '  - "sub.*.middle.com"',
+        '  - ".glob.com"',
         '  - "localhost"',
     ], str(got_lines))
     check("yaml-domain announce DOTLESS and skips",
           any("DOTLESS" in w for w in forms_out["warnings"])
-          and any("DOMAIN-KEYWORD" in w for w in forms_out["warnings"]),
+          and any("DOMAIN-KEYWORD" in w for w in forms_out["warnings"])
+          and any("DOMAIN-WILDCARD" in w for w in forms_out["warnings"]),
           str(forms_out["warnings"]))
     forms_back = detect.load_any(forms_out["bytes"], forms_out["filename"])
     forms_got = [(e["type"], e["value"]) for cat in forms_back["categories"]
@@ -135,12 +139,20 @@ def main():
           forms_back["kind"] == "domain-set" and forms_got == [
               ("pattern", "+.suffix.com"),
               ("full", "exact.com"),
-              ("wildcard", "*.wild.com"),
+              ("pattern", "*.wild.com"),
               ("pattern", "+.plus.com"),
               ("pattern", ".subonly.com"),
-              ("wildcard", "sub.*.middle.com"),
+              ("pattern", "sub.*.middle.com"),
+              ("pattern", ".glob.com"),
               ("full", "localhost"),
           ], str(forms_got))
+    forms_mrs = forms.export_for_client("mihomo", "mrs-domain")
+    mrs_values = [e["value"] for e in mrs.read_mrs(forms_mrs["bytes"])["entries"]]
+    check("mrs-domain converts safe glob and skips the rest",
+          ".glob.com" in mrs_values and "*.wild.com" in mrs_values
+          and "+.suffix.com" in mrs_values and "localhost" in mrs_values
+          and any("DOMAIN-WILDCARD" in w for w in forms_mrs["warnings"]),
+          str(mrs_values))
 
     # v2rayN: geosite / geoip round-trip through our own reader
     geo = doc.export_for_client("v2ray", "geosite")

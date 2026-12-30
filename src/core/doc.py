@@ -33,6 +33,8 @@ def paste_mode_for(kind: str, entries: list[dict], fmt: str) -> str:
         return "rule"
     if kind in ("ipcidr-set", "geoip"):
         return "cidr"
+    if kind == "domain-set":
+        return "pattern"
     if entries:
         types = {e.get("type") for e in entries}
         if types == {"pattern"}:
@@ -458,6 +460,7 @@ class Document:
         "mihomo:yaml-rules": "clash",
         "mihomo:yaml-domain": "domain-set",
         "mihomo:yaml-ipcidr": "cidr",
+        "mihomo:domain-text": "domain-set",
         "mihomo:mrs-text": "clash",
         "v2ray:geosite-text": "geosite",
         "v2ray:geoip-text": "cidr",
@@ -570,25 +573,29 @@ class Document:
                 target_kind = "geosite"
                 payload = geodat.write_geosite(kept)
         elif fmt == "mrs":
-            domain_entries = filtered(lambda e: e.get("type") in
-                                      ("domain", "domain2", "full", "pattern", "wildcard"))
-            cidr_entries = filtered(lambda e: e.get("type") == "cidr")
-            if not domain_entries and not cidr_entries:
+            cidr_entries = [e for e in entries if e.get("type") == "cidr"]
+            domain_good = []
+            skipped_domain = []
+            for entry in entries:
+                if entry.get("type") == "cidr":
+                    continue
+                if model.domain_set_entry_value(entry) is None:
+                    skipped_domain.append(entry)
+                else:
+                    domain_good.append(entry)
+            if not domain_good and not cidr_entries:
                 raise DocError("没有可写入 MRS 的域名/IP 规则（keyword、regexp、引用规则无法表达）")
-            mrs_types = ("domain", "domain2", "full", "pattern", "wildcard", "cidr")
-            mrs_bad = [e for e in entries if e.get("type") not in mrs_types]
-            if mrs_bad:
+            if skipped_domain:
                 counts = {}
-                for entry in mrs_bad:
+                for entry in skipped_domain:
                     label = model.label_of(entry.get("type", ""))
                     counts[label] = counts.get(label, 0) + 1
                 names = ", ".join(f"{k}×{v}" for k, v in
                                   sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
-                warnings.append(f"MRS 无法保存 {len(mrs_bad)} 条规则，已跳过：{names}")
-            if domain_entries:
-                flat = [e for c in domain_entries for e in c["entries"]]
+                warnings.append(f"MRS 无法保存 {len(skipped_domain)} 条规则，已跳过：{names}")
+            if domain_good:
                 exact_hosts, suffix_hosts = set(), set()
-                for entry in flat:
+                for entry in domain_good:
                     etype = entry.get("type")
                     value = entry.get("value", "")
                     if etype == "full":
@@ -603,9 +610,12 @@ class Document:
                     sample = ", ".join(merged[:3]) + ("…" if len(merged) > 3 else "")
                     warnings.append(
                         f"MRS 后缀规则已包含同名域名：{len(merged)} 条精确匹配并入后缀（{sample}）")
-                payload = mrs.write_mrs("domain", flat)
+                dotless = sum(1 for entry in domain_good if entry.get("type") == "dotless")
+                if dotless:
+                    warnings.append(f"DOTLESS 在 MRS 域名集中按精确域名写出（{dotless} 条）")
+                payload = mrs.write_mrs("domain", domain_good)
             else:
-                payload = mrs.write_mrs("ipcidr", [e for c in cidr_entries for e in c["entries"]])
+                payload = mrs.write_mrs("ipcidr", cidr_entries)
         elif fmt == "list":
             if any(e.get("attrs") for e in entries):
                 count = sum(1 for e in entries if e.get("attrs"))
@@ -733,12 +743,23 @@ class Document:
                     warnings.append("YAML payload 不保留 @属性，导入后会丢失")
                 payload = text.encode("utf-8")
             elif fmt == "mrs-domain":
-                kept = filtered(lambda e: e.get("type") in
-                                ("domain", "domain2", "full", "pattern", "wildcard"))
-                if not kept:
+                good = [e for e in entries if model.domain_set_entry_value(e) is not None]
+                if not good:
                     raise DocError("没有可写入 mihomo 域名集的规则")
-                missing("MRS(domain)", ("domain", "domain2", "full", "pattern", "wildcard"))
-                payload = mrs.write_mrs("domain", [e for c in kept for e in c["entries"]])
+                bad = [e for e in entries if model.domain_set_entry_value(e) is None]
+                if bad:
+                    counts = {}
+                    for entry in bad:
+                        label = model.label_of(entry.get("type", ""))
+                        counts[label] = counts.get(label, 0) + 1
+                    names = ", ".join(f"{k}×{v}" for k, v in
+                                      sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+                    warnings.append(
+                        f"MRS(domain) 无法表示 {len(bad)} 条规则，已跳过：{names}")
+                dotless = sum(1 for entry in good if entry.get("type") == "dotless")
+                if dotless:
+                    warnings.append(f"DOTLESS 在 MRS 域名集中按精确域名写出（{dotless} 条）")
+                payload = mrs.write_mrs("domain", good)
             elif fmt == "mrs-ipcidr":
                 kept = filtered(lambda e: e.get("type") == "cidr")
                 if not kept:
@@ -866,7 +887,8 @@ class Document:
         for cat_index, category in scope:
             for index, entry in enumerate(category["entries"]):
                 if is_ip:
-                    matched = entry.get("type") == "cidr" and model.ip_in_cidr(text, entry.get("value", ""))
+                    matched = (model.is_destination_cidr(entry)
+                               and model.ip_in_cidr(text, entry.get("value", "")))
                 else:
                     matched = model.domain_matches(entry, text)
                 if not matched:

@@ -22,7 +22,7 @@ const TYPE_META = {
   keyword:  { label: 'DOMAIN-KEYWORD', cls: 't-l1', group: 'L1', hint: '域名包含的子串' },
   regexp:   { label: 'DOMAIN-REGEX', cls: 't-l1', group: 'L1', hint: '匹配域名的正则表达式' },
   dotless:  { label: 'DOTLESS', cls: 't-l1', group: 'L1', hint: '无点主机名，如 localhost' },
-  wildcard: { label: 'DOMAIN-WILDCARD', cls: 't-l1', group: 'L1', hint: '单层通配，如 *.example.com' },
+  wildcard: { label: 'DOMAIN-WILDCARD', cls: 't-l1', group: 'L1', hint: '路由规则通配：* 任意字符（含点），? 单字符' },
   pattern:  { label: 'PATTERN', cls: 't-l1', group: 'L1', hint: 'mihomo 写法：+.example.com（含子域）/ .example.com（仅子域）/ *.example.com（单层）/ example.com（精确）' },
   cidr:     { label: 'IP-CIDR', cls: 't-l1', group: 'L1', hint: 'IP 段，如 10.0.0.0/8 或 2001:db8::/32' },
   geosite:  { label: 'GEOSITE', cls: 't-l2', group: 'L2', hint: 'geosite 代码，如 cn / category-ads' },
@@ -41,8 +41,8 @@ const TYPE_ALIASES = {
   keyword:  'mihomo DOMAIN-KEYWORD · QX host-keyword · Surge / Shadowrocket DOMAIN-KEYWORD · v2rayN keyword: · sing-box domain_keyword',
   regexp:   'mihomo DOMAIN-REGEX · QX host-regex · Surge / Shadowrocket DOMAIN-REGEX · v2rayN regexp: · sing-box domain_regex',
   dotless:  'v2rayN dotless:（geosite Plain 无点主机名）',
-  wildcard: 'mihomo DOMAIN-WILDCARD · Surge / Shadowrocket DOMAIN-WILDCARD',
-  pattern:  'mihomo 写法：+.x / .x / *.x / x',
+  wildcard: 'mihomo DOMAIN-WILDCARD（glob） · Surge / Shadowrocket DOMAIN-WILDCARD',
+  pattern:  'mihomo 域名集写法：+.x / .x / *.x / x',
   cidr:     'mihomo IP-CIDR / IP-CIDR6 · QX ip-cidr / ip6-cidr · Surge / Shadowrocket IP-CIDR · sing-box ip_cidr',
   geosite:  'mihomo GEOSITE · v2rayN geosite.dat 里的分类',
   geoip:    'mihomo GEOIP · QX geoip · Surge / Shadowrocket GEOIP · v2rayN geoip.dat',
@@ -388,7 +388,7 @@ async function openLookup() {
         <div class="field">
           <label>${t('H11', '输入域名或 IP')}</label>
           <input type="text" id="lookupValue" placeholder="${t('J1', '例如 www.google.com 或 8.8.8.8')}" spellcheck="false" autocomplete="off">
-          <div class="hint">${t('J2', '查询当前文件里哪些规则会命中这个域名 / IP，可直接跳到对应规则')}</div>
+          <div class="hint">${t('J2', '查询当前文件里能直接判定的域名 / IP 原子规则；GEOSITE、GEOIP、IP-ASN、IP-SUFFIX、RULE-SET、MATCH、逻辑规则和需要 DNS / 来源 IP 的规则不参与查询')}</div>
         </div>
         <div class="field">
           <label>${t('J17', '查询范围')}</label>
@@ -403,7 +403,7 @@ async function openLookup() {
             <button data-mode="match" class="on">${t('J21', '命中匹配')}</button>
             <button data-mode="contains">${t('J22', '包含匹配')}</button>
           </div>
-          <div class="hint">${t('J24', '命中匹配 = 这条规则真的会命中该域名；包含匹配 = 规则值里含有这段文字（查相关规则）')}</div>
+          <div class="hint">${t('J24', '命中匹配 = 这条域名 / IP 原子规则确实命中查询值；来源 IP、依赖 DNS 或引用其他规则集的规则需在客户端判断。包含匹配 = 规则值里含有这段文字')}</div>
         </div>
         <div id="lookupResult" class="lookup-result"><div class="hint">${t('H12', '输入后按回车开始查询')}</div></div>
       </div>
@@ -437,7 +437,7 @@ async function openLookup() {
           const data = await api(`/api/lookup?value=${encodeURIComponent(value)}${query}`);
           if (!data.total) {
             const hint = lookupMode === 'match'
-              ? t('J23', '没有规则会命中它，可切换「包含匹配」查找相关规则')
+              ? t('J23', '没有原子规则会命中它，可切换「包含匹配」查找相关规则')
               : t('J25', '没有任何规则的值包含这段文字');
             result.innerHTML = `<div class="hint">${t('J4', '没有结果：{value}（{kind}）').replace('{value}', `<b>${esc(value)}</b>`).replace('{kind}', data.isIp ? 'IP' : '域名')}<br>${hint}</div>`;
             return;

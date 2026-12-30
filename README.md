@@ -54,7 +54,7 @@
 | 导出 | DAT / MRS / TXT / LIST / YAML（classical / domain / ipcidr），可按客户端选格式，范围可选全部、当前分类或已勾选的多个分类 |
 | 打开方式 | 拖放、文件选择、URL 下载、批量粘贴 |
 | 原地编辑 | 双击规则内容或分类名直接改；✏️ 重命名分类 |
-| 反查 | 输入域名或 IP，列出当前文件里所有会命中的规则，一键定位 |
+| 反查 | 输入域名或 IP，列出当前文件里能直接判定的域名 / IP 原子规则，一键定位 |
 | 批量选择 | 每行复选框，整页全选、批量删除、复制选中项 |
 | 批量粘贴 | 一次贴多行，重复自动跳过，无法识别的行单独提示 |
 | 多标签页 | 像 VS Code 一样同时开多个文件，各自保留状态 |
@@ -151,12 +151,16 @@ YAML 结构不对、文本里没有能识别的规则等）。
 
 **规则搜索**（表格上方）过滤当前分类的规则，命中数显示在状态栏。
 
-**反查**（工具栏「反查」）输入域名或 IP，列出所有会命中的规则：
+**反查**（工具栏「反查」）输入域名或 IP，列出当前文件里**能直接判定**的域名 / IP 原子规则：
 
 | 方式 | 含义 |
 |---|---|
-| 命中匹配（默认） | 这条规则**真的会**命中该域名/IP（后缀规则命中子域；`DOMAIN,x` 只命中 `x` 本身） |
+| 命中匹配（默认） | 这条域名 / IP 原子规则**真的会**命中该值；支持 DOMAIN / DOMAIN-SUFFIX / DOMAIN-KEYWORD / DOMAIN-REGEX / DOMAIN-WILDCARD（`*` 任意字符、`?` 单字符）/ PATTERN / DOTLESS / IP-CIDR |
 | 包含匹配 | 规则值里含有这段文字，用来找「相关规则」 |
+
+以下内容**不参与反查**：`GEOSITE` / `GEOIP` / `IP-ASN` / `IP-SUFFIX` / `RULE-SET` / `MATCH` / `AND` / `OR` / `NOT` / `SUB-RULE`、
+`PROCESS` / `PORT` / `NETWORK`，以及来源 IP 规则（`SRC-IP-CIDR` / `src`）和需要 DNS 解析的 IP 规则。
+规则的实际命中顺序、DNS 解析、来源 IP 等由客户端（mihomo / Surge / QX）判断。
 
 范围可选「全部分类」或「当前分类」，每条结果点「定位」直接跳到那一页。
 
@@ -185,11 +189,14 @@ YAML 结构不对、文本里没有能识别的规则等）。
   - 裸值按语义分类：`google.com` → DOMAIN-SUFFIX、`*.example.com` → DOMAIN-WILDCARD、
     `+.example.com` / `.example.com` → PATTERN、`^ad[0-9]\\.` → DOMAIN-REGEX、
     `10.0.0.0/8` / `2001:db8::/32` → IP-CIDR
+  - 域名集文档里的裸值按域名集语义分类：裸域名 → 精确、`*.x` / `+.x` / `.x` → PATTERN（`*` 只匹配一层）
+  - YAML 域名集 `payload` 的裸域名按**精确匹配**导入；YAML `rules:`（完整规则行）的最后一列按策略解析
   - 噪音自动清理：`#` / `//` 注释（含行尾）、BOM、`.conf` 的 `[Rule]` 段头、
     YAML 的 `- `、单双引号（含全角）、`payload:` / `rules:` 头部行都会被忽略，
     所以整个 rule-provider 或 `[Rule]` 段可以直接整段贴进来
-  - 正则里的逗号会保留（`^a{1,2}$`），行尾多余的逗号会被丢掉
-- **按客户端格式**：与导出对话框一一对应 —— Mihomo YAML（classical / rules / domain / ipcidr）、v2ray geosite 规则行、
+  - 正则里的逗号会保留（`^a{1,2}$`）；YAML `rules:` / `.conf` 的最后一列按策略解析，
+    YAML `payload:` / `.list` 不拆策略
+- **按客户端格式**：与导出对话框一一对应 —— Mihomo YAML（classical / rules / domain / ipcidr）、Mihomo 域名集文本（每行模式，裸值=精确）、v2ray geosite 规则行、
   v2ray geoip IP 段、QuantumultX `.list`、Surge `.list` / `.conf`、TXT 规则行 / 纯域名列表
 - **指定类型**：选 16 种类型之一，每行都按该类型写入 —— 整行规则只取它的值列
   （`DOMAIN,example.com` → `example.com`），裸值（含带逗号的正则）原样使用，geosite 前缀上的
@@ -257,15 +264,15 @@ YAML 结构不对、文本里没有能识别的规则等）。
 
 | 格式 | 能表达 | 会跳过 |
 |---|---|---|
-| YAML（classical）/ `.list` | 除 `DOMAIN-REGEX` 和子域型 PATTERN（`.x`）外（`DOMAIN2` 按后缀写出） | 正则 / 子域型 PATTERN |
-| YAML（domain） | 域名后缀 `+.x` / 精确 `x` / 子域 `.x` / 单层通配 `*.x`（`*` 可在任意一层）；DOTLESS 按精确域名写出 | KEYWORD / REGEX / IP / 引用 / 逻辑与规则行 |
+| YAML（classical）/ `.list` | 除 `DOMAIN-REGEX` 和含 `*` 的域名集 PATTERN 外的规则（`DOMAIN2` 按后缀写出；`.x` 转成 `DOMAIN-WILDCARD,*.x`） | 正则 / 含 `*` 的域名集 PATTERN |
+| YAML（domain） | 域名后缀 `+.x` / 精确 `x` / 子域 `.x` / 单层通配 `*.x`（`*` 在域名集里只匹配一层）；DOTLESS 按精确域名写出；`DOMAIN-WILDCARD` 仅在等价时转换（`*.example.com` → `.example.com`，无通配的字面量 → 精确） | KEYWORD / REGEX / IP / 引用 / 逻辑与规则行 / 不能等价转换的 `DOMAIN-WILDCARD`（含 `?`、名称内 `*`） |
 | YAML（ipcidr） | IP 段 | 域名类 |
 | geosite 文本（`.txt`） | 域名后缀 / 精确 / 关键字 / DOTLESS / IP；`+.x` 与裸 PATTERN 分别写成 `domain:` / `full:` | 正则 / WILDCARD / 带 `*` 或 `.x` 的 PATTERN / 引用 |
-| `geosite.dat` / `geoip.dat` | **全部 L1 原子（含正则）**；wildcard 与 `.x` 写成等价正则 | GEOSITE / GEOIP / RULE-SET / PROCESS / PORT / NETWORK / LOGIC / RULE |
-| `.mrs`（domain） | 域名后缀 / 精确 / 子域 / 单层通配 | KEYWORD / REGEX / 引用 / IP |
+| `geosite.dat` / `geoip.dat` | **全部 L1 原子（含正则）**；`DOMAIN-WILDCARD` 通配、`.x` 和域名集 PATTERN 的通配写成等价正则 | GEOSITE / GEOIP / RULE-SET / PROCESS / PORT / NETWORK / LOGIC / RULE |
+| `.mrs`（domain） | 域名后缀 / 精确 / 子域 / 单层通配 / DOTLESS（按精确域名写出）/ 可等价转换的 `DOMAIN-WILDCARD` | 不能等价转换的 `DOMAIN-WILDCARD` / KEYWORD / REGEX / 引用 / IP |
 | `.mrs`（ipcidr） | IP 段 | 域名类 |
-| QX `.list` | host-suffix / host / host-keyword / ip-cidr / geoip | 正则 / WILDCARD / GEOSITE / RULE-SET / 等 |
-| Surge `.list` / `.conf` | 大写 token 家族 | DOTLESS / GEOSITE / NETWORK / PORT / 等 |
+| QX `.list` | host-suffix / host / host-keyword / ip-cidr / geoip | 正则 / WILDCARD / 带通配的 PATTERN / GEOSITE / RULE-SET / 等 |
+| Surge `.list` / `.conf` | 大写 token 家族；`DOMAIN-WILDCARD` 用 glob；`.x` 转成 `*.x` | DOTLESS / 含 `*` 的域名集 PATTERN / GEOSITE / NETWORK / PORT / 等 |
 | TXT 规则行 | 同 `.list` | — |
 | TXT 纯值列表 | **只有后缀域名 + IP 段**（裸值无法区分精确/通配） | 其余全部 |
 
@@ -324,12 +331,16 @@ rules:
 
 | 层 | 类型 | 说明 |
 |---|---|---|
-| **L1** 匹配原子 | `DOMAIN-SUFFIX` `DOMAIN` `DOMAIN-KEYWORD` `DOMAIN-REGEX` `DOTLESS` `DOMAIN-WILDCARD` `PATTERN` `IP-CIDR` | 可写入 DAT / MRS |
+| **L1** 匹配原子 | `DOMAIN-SUFFIX` `DOMAIN` `DOMAIN-KEYWORD` `DOMAIN-REGEX` `DOTLESS` `DOMAIN-WILDCARD` `PATTERN` `IP-CIDR` | 可写入 DAT；MRS / 域名集只写可表达的子集 |
 | **L2** 引用 | `GEOSITE` `GEOIP` `RULE-SET` | 只能留在规则行格式 |
 | **L3** 环境/逻辑 | `PROCESS` `PORT` `NETWORK` `LOGIC` | 同上 |
 | **L4** 原文 | `RULE` | 未识别行，整行只读 |
 
 编辑时下拉按层分组；选中后下方显示**各客户端写法**（如 `DOMAIN-SUFFIX` / `host-suffix` / `domain_suffix`）。
+
+> `DOMAIN-WILDCARD` 是路由规则的 glob：`*` 匹配任意字符（包括 `.`），`?` 匹配一个字符。
+> `PATTERN` 里的 `*` 则是 Mihomo **域名集**的单层通配（`*.example.com` 只匹配一层子域）。
+> 两者是不同语法，导出时只做等价转换。
 
 ## 界面文案
 
@@ -518,20 +529,20 @@ dist\RuleForge_<版本>_x64-portable.zip   便携版
 
 | 脚本 | 检查项 | 覆盖 |
 |---|---|---|
-| `test_core.py` | 33 | 编解码、文档编辑、检测、导出、性能 |
-| `test_types.py` | 66 | 16 种类型与 Clash/QX token 往返 |
+| `test_core.py` | 37 | 编解码、文档编辑、检测、导出、性能 |
+| `test_types.py` | 73 | 16 种类型与 Clash/QX token 往返 |
 | `test_version.py` | 18 | 版本号单一来源与各处一致性 |
 | `test_conversions.py` | 24 | 格式互转矩阵、文本文件噪音清理 |
-| `test_clients.py` | 41 | 按客户端导出、策略列、跳过提示 |
-| `test_paste.py` | 67 | 批量粘贴矩阵、引号/注释/段头、裸值分类、指定类型、性能 |
+| `test_clients.py` | 42 | 按客户端导出、策略列、跳过提示 |
+| `test_paste.py` | 70 | 批量粘贴矩阵、引号/注释/段头、裸值分类、指定类型、性能 |
 | `test_qx_list.py` | 11 | QuantumultX `.list` |
 | `test_strings.py` | 25 | 界面文案键一致性 |
 | `test_tabs.py` | 9 | 多文件标签页 API |
 | `test_api.py` | 23 | HTTP 接口端到端（自带服务器） |
-| `test_roundtrip.py` | 15 | 往返自检、wildcard/正则/别名/MATCH 等价 |
+| `test_roundtrip.py` | 18 | 往返自检、wildcard/正则/别名/MATCH 等价 |
 | `verify_packaged.py` | 13 | 冻结版启动、样例解析、便携包安装/卸载 |
 
-全部通过（共 345 项检查）。单独跑：
+全部通过（共 363 项检查）。单独跑：
 
 ```powershell
 python tests\test_core.py
@@ -581,8 +592,15 @@ Job Object（`KILL_ON_JOB_CLOSE`）保证服务进程一并退出，不留后台
 ## 已知限制
 
 - **sing-box 未支持**：它读 `.srs`（不是 `.mrs`），要单独写编码器并用真实 `sing-box.exe` 验证。
-- **MRS 只能表达域名后缀/精确/通配和 IP 段**：`DOMAIN-KEYWORD`、`DOMAIN-REGEX`、`DOTLESS` 和
-  `GEOSITE` / `GEOIP` / `RULE-SET` 等引用型规则写不进去，导出时会提示跳过了多少条。
+- **MRS / 域名集只能表达域名集能表达的规则**：`DOMAIN-KEYWORD`、`DOMAIN-REGEX`、引用型规则，以及
+  不能等价转换的 `DOMAIN-WILDCARD` 通配（含 `?`、名称内 `*` 等）写不进去，导出时会提示跳过了多少条；
+  `*.example.com` 这类可等价转换的会写成子域规则。
+- **`DOMAIN-WILDCARD` 和域名集 PATTERN 的通配不是一回事**：路由规则 `DOMAIN-WILDCARD` 的 `*` 可跨点、
+  `?` 匹配单字符；域名集 PATTERN 的 `*` 只匹配一层。两者导出转换时只做等价映射，不能等价就跳过并提示。
+- **正则语法**：反查和校验使用 Python 正则，Mihomo 使用 regexp2（IgnoreCase）。常见写法一致，但极少数
+  regexp2 专有语法（如 `(?<name>...)` 命名分组）可能无法在 RuleForge 中校验/反查，以 Mihomo 为准。
+- **裸值 TXT 的歧义**：`.txt` 中不带 `+.` / `.` / `*` 标记的裸域名默认按后缀处理；如果它是
+  `behavior: domain` 文本规则集且需要精确匹配，请用粘贴预设「Mihomo 域名集文本（每行模式，裸值=精确）」导入。
 - **规则集里不写策略**：mihomo / Surge 的 rule-provider 由主配置的 `RULE-SET,名称,策略` 决定出口；
   导入时带第三列会在导出规则集时丢弃并提示。
 - **geosite 属性（`@ads` 等）只在 DAT / TXT 里保留**，YAML / MRS / QX 不承载属性。

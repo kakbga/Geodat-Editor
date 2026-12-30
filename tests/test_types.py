@@ -1,5 +1,6 @@
 """Rule type tests: 16 types, Clash/QX tokens, DAT/MRS limits."""
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -77,6 +78,36 @@ def main() -> int:
           and not model.domain_matches(mid_pattern, "sub.a.b.example.com")
           and not model.domain_matches(mid_pattern, "sub.example.com"), "")
 
+    glob_entry = model.parse_clash_rule("DOMAIN-WILDCARD,*.example.com")
+    partial_entry = model.parse_clash_rule("DOMAIN-WILDCARD,api-?.example.com")
+    check("DOMAIN-WILDCARD is a glob",
+          glob_entry["type"] == "wildcard"
+          and model.domain_matches(glob_entry, "a.b.example.com")
+          and not model.domain_matches(glob_entry, "example.com")
+          and partial_entry["type"] == "wildcard"
+          and model.domain_matches(partial_entry, "api-1.example.com")
+          and not model.domain_matches(partial_entry, "api-12.example.com"),
+          f"{glob_entry} / {partial_entry}")
+
+    check("regexp keeps escapes and is case-insensitive",
+          model.domain_matches({"type": "regexp", "value": r"^\S+$"}, "abc.com")
+          and model.domain_matches({"type": "regexp", "value": r"^\D+$"}, "abc.com")
+          and model.domain_matches({"type": "regexp", "value": r"^abc\Z"}, "abc")
+          and model.domain_matches({"type": "regexp", "value": r"^ABC\.COM$"}, "abc.com"), "")
+
+    reg_policy = model.parse_clash_rule("DOMAIN-REGEX,^a{1,2}$,PROXY")
+    reg_payload = model.parse_clash_rule("DOMAIN-REGEX,^a{1,2}$,PROXY", target=False)
+    proc_reg = model.parse_clash_rule("PROCESS-NAME-REGEX,^a{1,2}$,DIRECT")
+    check("regex policy is the last column",
+          reg_policy == {"type": "regexp", "value": "^a{1,2}$", "policy": "PROXY"}, str(reg_policy))
+    check("provider regex payload keeps its comma",
+          reg_payload["type"] == "regexp" and reg_payload["value"] == "^a{1,2}$,PROXY"
+          and "policy" not in reg_payload, str(reg_payload))
+    check("process regex policy is parsed",
+          proc_reg.get("type") == "process" and proc_reg.get("token") == "PROCESS-NAME-REGEX"
+          and proc_reg.get("value") == "^a{1,2}$" and proc_reg.get("policy") == "DIRECT",
+          str(proc_reg))
+
     # render back
     for line, expected_type, expected_value in CLASH_CASES:
         entry = model.parse_clash_rule(line)
@@ -88,13 +119,18 @@ def main() -> int:
             check(f"render {expected_type}", head in model.CLASH_TOKEN_TYPES and (expected_value is None or expected_value in rendered),
                   rendered)
 
-    # mihomo-only patterns: DAT writes regexps, classical .list cannot carry `.x`
+    # domain-set patterns and DOMAIN-WILDCARD globs have different semantics
     check("geosite encodes .x as subdomain regex",
           model.geosite_encode({"type": "pattern", "value": ".onlysub.com"})[:2]
           == (1, r"^(?:[^.]+\.)+onlysub\.com$"), "")
     check("geosite encodes a mid-name wildcard",
           model.geosite_encode({"type": "pattern", "value": "sub.*.example.com"})[:2]
           == (1, r"^sub\.[^.]+\.example\.com$"), "")
+    enc_code, enc_rx, _ = model.geosite_encode(
+        {"type": "wildcard", "value": "api-?.example.com"})
+    check("geosite encodes DOMAIN-WILDCARD glob",
+          enc_code == 1 and re.fullmatch(enc_rx, "api-1.example.com")
+          and not re.fullmatch(enc_rx, "api-12.example.com"), enc_rx)
     pattern_doc = docmod.from_loaded({
         "name": "patterns.yaml", "kind": "rules", "format": "yaml",
         "categories": [{"name": "c", "entries": [
@@ -105,12 +141,26 @@ def main() -> int:
     })
     listed = pattern_doc.export("list")
     listed_body = listed["bytes"].decode()
-    check("list skips .x but keeps mid wildcard",
-          "onlysub" not in listed_body
-          and "DOMAIN-WILDCARD,sub.*.example.com" in listed_body
+    check("list converts .x but skips label wildcard",
+          "DOMAIN-WILDCARD,*.onlysub.com" in listed_body
+          and "sub.*.example.com" not in listed_body
           and "DOMAIN-SUFFIX,ok.com" in listed_body
           and any("PATTERN" in w for w in listed["warnings"]),
           listed_body.replace("\n", " | "))
+
+    source_doc = docmod.from_loaded({
+        "name": "src.list", "kind": "rules", "format": "list",
+        "categories": [{"name": "c", "entries": [
+            {"type": "cidr", "value": "10.0.0.0/8"},
+            {"type": "cidr", "value": "10.1.0.0/16", "token": "SRC-IP-CIDR"},
+            {"type": "cidr", "value": "10.2.0.0/16", "options": ["src"]},
+        ]}],
+    })
+    hit1 = source_doc.lookup("10.1.2.3")
+    hit2 = source_doc.lookup("10.2.3.4")
+    check("lookup ignores source IP rules",
+          hit1["total"] == 1 and hit2["total"] == 1
+          and hit1["matches"][0]["value"] == "10.0.0.0/8", f'{hit1["total"]} / {hit2["total"]}')
 
     # DAT / MRS cannot carry references or raw rules
     l1 = [{"type": "domain", "value": "a.com"}, {"type": "full", "value": "b.com"},
