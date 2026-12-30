@@ -151,6 +151,26 @@ jobs:
             dist/RuleForge_*_x64-portable.zip.sha256
           if-no-files-found: error
 
+      - name: Point version tag at this build
+        if: github.event_name != 'pull_request' && github.ref_type != 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = "v${{ steps.version.outputs.version }}"
+          $sha = "${{ github.sha }}"
+          $repo = "${{ github.repository }}"
+          $existing = & gh api "repos/$repo/git/ref/tags/$tag" --jq '.ref' 2>$null
+          if ($LASTEXITCODE -eq 0 -and $existing) {
+            Write-Host "move tag $tag to $sha"
+            & gh api --method PATCH "repos/$repo/git/refs/tags/$tag" -f sha=$sha -F force=true | Out-Null
+          } else {
+            Write-Host "create tag $tag at $sha"
+            & gh api --method POST "repos/$repo/git/refs" -f ref="refs/tags/$tag" -f sha=$sha | Out-Null
+          }
+          if ($LASTEXITCODE -ne 0) { throw "无法更新版本标签 $tag" }
+
       - name: Publish to Releases
         id: release
         if: github.event_name != 'pull_request'
