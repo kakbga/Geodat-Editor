@@ -44,16 +44,49 @@ def collect(paths: list[str]) -> list[str]:
     return found
 
 
-# geosite .dat has no wildcard type, so a DOMAIN-WILDCARD is written as the
-# equivalent regexp `^[^.]+\.example\.com$`; recognise it when reading back
-WILDCARD_REGEX_RE = re.compile(r"^\^\[\^\.\]\+\\\.(.+)\$$")
+# geosite .dat has no wildcard type, so a wildcard / subdomain-only pattern is
+# written as the equivalent regexp; recognise it when reading back
+SUBDOMAIN_REGEX_RE = re.compile(r"^\^\(\?:\[\^\.\]\+\\\.\)\+(.+)\$$")
+_LITERAL_LABEL_RE = re.compile(r"(?:[A-Za-z0-9_\-]|\\.)+")
+
+
+def _literal_labels(text: str) -> list[str] | None:
+    labels = []
+    for piece in text.split(r"\."):
+        if not _LITERAL_LABEL_RE.fullmatch(piece):
+            return None
+        literal = re.sub(r"\\(.)", r"\1", piece)
+        if not re.fullmatch(r"[A-Za-z0-9_\-]+", literal):
+            return None
+        labels.append(literal)
+    return labels
 
 
 def _wildcard_from_regex(value: str) -> str | None:
-    match = WILDCARD_REGEX_RE.match(value)
+    if not (value.startswith("^") and value.endswith("$")):
+        return None
+    pieces = value[1:-1].split(r"\.")
+    labels, saw_star = [], False
+    for piece in pieces:
+        if piece == "[^.]+":
+            labels.append("*")
+            saw_star = True
+            continue
+        decoded = _literal_labels(piece)
+        if not decoded:
+            return None
+        labels.extend(decoded)
+    if not saw_star:
+        return None
+    return ".".join(labels)
+
+
+def _subdomain_from_regex(value: str) -> str | None:
+    match = SUBDOMAIN_REGEX_RE.match(value)
     if not match:
         return None
-    return re.sub(r"\\(.)", r"\1", match.group(1))
+    labels = _literal_labels(match.group(1))
+    return ".".join(labels) if labels else None
 
 
 def canonical(entry: dict) -> tuple:
@@ -68,8 +101,10 @@ def canonical(entry: dict) -> tuple:
     if etype == "pattern":
         if value.startswith("+."):
             return ("domain", value[2:])
-        if value.startswith("*."):
-            return ("wildcard", value[2:])
+        if value.startswith("."):
+            return ("subdomain", value[1:])
+        if any(label == "*" for label in value.split(".")):
+            return ("wildcard", value[2:] if value.startswith("*.") else value)
         return ("full", value)
     if etype == "rule":
         # Surge writes MATCH as FINAL; the meaning is identical
@@ -86,9 +121,12 @@ def canonical(entry: dict) -> tuple:
     if etype == "wildcard":
         return ("wildcard", value[2:] if value.startswith("*.") else value)
     if etype == "regexp":
-        base = _wildcard_from_regex(value)
-        if base is not None:
-            return ("wildcard", base)
+        wildcard = _wildcard_from_regex(value)
+        if wildcard is not None:
+            return ("wildcard", wildcard[2:] if wildcard.startswith("*.") else wildcard)
+        subdomain = _subdomain_from_regex(value)
+        if subdomain is not None:
+            return ("subdomain", subdomain)
     return (etype, value)
 
 
@@ -124,6 +162,23 @@ def check_file(path: str) -> dict:
                                        ("不支持", "没有可导出", "没有可写入")) else "ERROR"
                 results.append({"client": client, "format": key, "status": status,
                                 "detail": message[:120]})
+                continue
+
+            if not exported["bytes"]:
+                # a text exporter may legitimately write nothing when every
+                # rule was skipped (e.g. TXT value list for a domain pattern set)
+                total_in = sum(len(cat["entries"]) for cat in doc.categories)
+                if total_in == 0:
+                    status = "OK"
+                elif exported["warnings"]:
+                    status = "LOSSY"
+                else:
+                    status = "BUG"
+                results.append({
+                    "client": client, "format": key, "status": status,
+                    "in": total_in, "out": 0, "missing": total_in, "extra": 0,
+                    "warnings": exported["warnings"][:3], "sample_missing": [],
+                })
                 continue
 
             if (client, key) in RANGE_FORMATS:

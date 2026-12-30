@@ -52,7 +52,7 @@ TYPE_META = {
     },
     "pattern": {
         "group": "L1", "label": "PATTERN", "token": None,
-        "param": "mihomo 写法：+.example.com / *.example.com / example.com",
+        "param": "mihomo 写法：+.example.com（含子域）/ .example.com（仅子域）/ *.example.com（单层）/ example.com（精确）",
         "dat": True, "mrs": True,
     },
     "cidr": {
@@ -386,20 +386,37 @@ def geosite_encode(entry: dict) -> tuple[int, str, list[str]]:
         return 0, "dotless:" + value, attrs
     if etype == "wildcard":
         # geosite has no wildcard label; a regexp is the closest faithful encoding.
-        return 1, "^" + re.escape(value).replace(r"\*", "[^.]+") + "$", attrs
+        return 1, _wildcard_pattern_regex(value), attrs
     if etype == "pattern":
         # mihomo pattern syntax -> geosite domain/full/regexp
         if value.startswith("+."):
             return 2, value[2:], attrs
         if value.startswith("."):
-            return 2, value[1:], attrs
-        if value.startswith("*."):
-            base = re.escape(value[2:]).replace(r"\*", "[^.]+")
-            return 1, r"^[^.]+\." + base + "$", attrs
+            return 1, _subdomain_pattern_regex(value[1:]), attrs
+        if pattern_has_wildcard(value):
+            return 1, _wildcard_pattern_regex(value), attrs
         return 3, value, attrs
     if etype == "rule":
         raise ValueError("classical 规则无法写入 geosite .dat")
     return ENTRY_TO_GEOSITE_TYPE.get(etype, 2), value, attrs
+
+
+def pattern_has_wildcard(value: str) -> bool:
+    """True when any label of a mihomo pattern is the single-label wildcard `*`."""
+    return any(label == "*" for label in value.split("."))
+
+
+def _wildcard_pattern_regex(value: str) -> str:
+    labels = value.split(".")
+    body = r"\.".join("[^.]+" if label == "*" else re.escape(label)
+                      for label in labels)
+    return "^" + body + "$"
+
+
+def _subdomain_pattern_regex(base: str) -> str:
+    labels = base.split(".")
+    body = r"\.".join(re.escape(label) for label in labels)
+    return r"^(?:[^.]+\.)+" + body + "$"
 
 
 def _with_attrs(entry: dict, attrs: list[str]) -> dict:
@@ -500,10 +517,11 @@ def _atom_token(etype: str, value: str) -> str:
 def _pattern_token(value: str) -> str:
     if value.startswith("+."):
         return f"DOMAIN-SUFFIX,{value[2:]}"
-    if value.startswith("*."):
-        return f"DOMAIN-WILDCARD,{value}"
     if value.startswith("."):
-        return f"DOMAIN-SUFFIX,{value[1:]}"
+        # a subdomain-only pattern (apex excluded) has no classical Clash token
+        return ""
+    if pattern_has_wildcard(value):
+        return f"DOMAIN-WILDCARD,{value}"
     return f"DOMAIN,{value}"
 
 
@@ -674,8 +692,8 @@ def domain_matches(entry: dict, host: str) -> bool:
             return host == base or host.endswith("." + base)
         if value.startswith("."):
             base = value[1:]
-            return host == base or host.endswith("." + base)
-        if value.startswith("*."):
+            return host.endswith("." + base)
+        if pattern_has_wildcard(value):
             return _wildcard_match(value, host)
         return host == value
     if etype == "regexp":

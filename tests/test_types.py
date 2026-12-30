@@ -67,6 +67,16 @@ def main() -> int:
         check(f"parse qx {expected_type}", entry["type"] == expected_type
               and entry["value"] == expected_value, entry)
 
+    sub_pattern = {"type": "pattern", "value": ".onlysub.com"}
+    mid_pattern = {"type": "pattern", "value": "sub.*.example.com"}
+    check("pattern .x excludes the apex",
+          not model.domain_matches(sub_pattern, "onlysub.com")
+          and model.domain_matches(sub_pattern, "a.onlysub.com"), "")
+    check("pattern wildcard can sit mid-name",
+          model.domain_matches(mid_pattern, "sub.a.example.com")
+          and not model.domain_matches(mid_pattern, "sub.a.b.example.com")
+          and not model.domain_matches(mid_pattern, "sub.example.com"), "")
+
     # render back
     for line, expected_type, expected_value in CLASH_CASES:
         entry = model.parse_clash_rule(line)
@@ -77,6 +87,30 @@ def main() -> int:
             head = rendered.split(",", 1)[0].strip().upper()
             check(f"render {expected_type}", head in model.CLASH_TOKEN_TYPES and (expected_value is None or expected_value in rendered),
                   rendered)
+
+    # mihomo-only patterns: DAT writes regexps, classical .list cannot carry `.x`
+    check("geosite encodes .x as subdomain regex",
+          model.geosite_encode({"type": "pattern", "value": ".onlysub.com"})[:2]
+          == (1, r"^(?:[^.]+\.)+onlysub\.com$"), "")
+    check("geosite encodes a mid-name wildcard",
+          model.geosite_encode({"type": "pattern", "value": "sub.*.example.com"})[:2]
+          == (1, r"^sub\.[^.]+\.example\.com$"), "")
+    pattern_doc = docmod.from_loaded({
+        "name": "patterns.yaml", "kind": "rules", "format": "yaml",
+        "categories": [{"name": "c", "entries": [
+            {"type": "pattern", "value": ".onlysub.com"},
+            {"type": "pattern", "value": "sub.*.example.com"},
+            {"type": "domain", "value": "ok.com"},
+        ]}],
+    })
+    listed = pattern_doc.export("list")
+    listed_body = listed["bytes"].decode()
+    check("list skips .x but keeps mid wildcard",
+          "onlysub" not in listed_body
+          and "DOMAIN-WILDCARD,sub.*.example.com" in listed_body
+          and "DOMAIN-SUFFIX,ok.com" in listed_body
+          and any("PATTERN" in w for w in listed["warnings"]),
+          listed_body.replace("\n", " | "))
 
     # DAT / MRS cannot carry references or raw rules
     l1 = [{"type": "domain", "value": "a.com"}, {"type": "full", "value": "b.com"},

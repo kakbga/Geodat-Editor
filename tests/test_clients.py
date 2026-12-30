@@ -41,7 +41,8 @@ def main():
     check("clients", keys == ["mihomo", "v2ray", "qx", "surge", "txt"], str(keys))
     mihomo = clients.get_client("mihomo")
     check("mihomo formats", [f["key"] for f in mihomo["formats"]] ==
-          ["yaml-classical", "mrs-domain", "mrs-ipcidr"], str(mihomo["formats"]))
+          ["yaml-classical", "yaml-domain", "yaml-ipcidr", "mrs-domain", "mrs-ipcidr"],
+          str(mihomo["formats"]))
 
     doc = docmod.from_loaded(MIXED)
 
@@ -62,6 +63,84 @@ def main():
     mrs_ip = doc.export_for_client("mihomo", "mrs-ipcidr")
     cidrs = [e["value"] for e in mrs.read_mrs(mrs_ip["bytes"])["entries"]]
     check("mihomo mrs-ipcidr", cidrs == ["10.0.0.0/8"], str(cidrs))
+
+    # mihomo YAML rule-providers: behavior domain / ipcidr with format yaml
+    yaml_domain = doc.export_for_client("mihomo", "yaml-domain")
+    domain_text = yaml_domain["bytes"].decode()
+    check("mihomo yaml-domain values",
+          domain_text.startswith("payload:") and '"+.google.com"' in domain_text
+          and '"mail.google.com"' in domain_text and "doubleclick" not in domain_text
+          and "10.0.0.0/8" not in domain_text and ",PROXY" not in domain_text,
+          domain_text.replace("\n", " | ")[:120])
+    check("mihomo yaml-domain warns",
+          any("YAML(domain)" in w and "跳过" in w for w in yaml_domain["warnings"]),
+          str(yaml_domain["warnings"]))
+    domain_back = detect.load_any(yaml_domain["bytes"], yaml_domain["filename"])
+    domain_got = [(e["type"], e["value"]) for cat in domain_back["categories"]
+                  for e in cat["entries"]]
+    check("mihomo yaml-domain reimports",
+          domain_back["kind"] == "domain-set"
+          and domain_got == [("pattern", "+.google.com"), ("full", "mail.google.com")],
+          f'{domain_back["kind"]} {domain_got}')
+
+    yaml_ip = doc.export_for_client("mihomo", "yaml-ipcidr")
+    ip_text = yaml_ip["bytes"].decode()
+    check("mihomo yaml-ipcidr values",
+          ip_text.startswith("payload:") and '"10.0.0.0/8"' in ip_text
+          and "google.com" not in ip_text,
+          ip_text.replace("\n", " | ")[:120])
+    check("mihomo yaml-ipcidr warns",
+          any("YAML(ipcidr)" in w and "跳过" in w for w in yaml_ip["warnings"]),
+          str(yaml_ip["warnings"]))
+    ip_back = detect.load_any(yaml_ip["bytes"], yaml_ip["filename"])
+    ip_got = [(e["type"], e["value"]) for cat in ip_back["categories"]
+              for e in cat["entries"]]
+    check("mihomo yaml-ipcidr reimports",
+          ip_back["kind"] == "ipcidr-set" and ip_got == [("cidr", "10.0.0.0/8")],
+          f'{ip_back["kind"]} {ip_got}')
+
+    # all domain-provider forms, including the mihomo-only `.x` / `*` forms
+    forms = docmod.from_loaded({
+        "name": "forms.yaml", "kind": "rules", "format": "yaml",
+        "categories": [{"name": "c", "entries": [
+            {"type": "domain", "value": "suffix.com"},
+            {"type": "full", "value": "exact.com"},
+            {"type": "wildcard", "value": "*.wild.com"},
+            {"type": "pattern", "value": "+.plus.com"},
+            {"type": "pattern", "value": ".subonly.com"},
+            {"type": "pattern", "value": "sub.*.middle.com"},
+            {"type": "dotless", "value": "localhost"},
+            {"type": "keyword", "value": "kw"},
+        ]}],
+    })
+    forms_out = forms.export_for_client("mihomo", "yaml-domain")
+    got_lines = forms_out["bytes"].decode().splitlines()[1:]
+    check("yaml-domain keeps every provider form", got_lines == [
+        '  - "+.suffix.com"',
+        '  - "exact.com"',
+        '  - "*.wild.com"',
+        '  - "+.plus.com"',
+        '  - ".subonly.com"',
+        '  - "sub.*.middle.com"',
+        '  - "localhost"',
+    ], str(got_lines))
+    check("yaml-domain announce DOTLESS and skips",
+          any("DOTLESS" in w for w in forms_out["warnings"])
+          and any("DOMAIN-KEYWORD" in w for w in forms_out["warnings"]),
+          str(forms_out["warnings"]))
+    forms_back = detect.load_any(forms_out["bytes"], forms_out["filename"])
+    forms_got = [(e["type"], e["value"]) for cat in forms_back["categories"]
+                 for e in cat["entries"]]
+    check("yaml-domain forms reimport",
+          forms_back["kind"] == "domain-set" and forms_got == [
+              ("pattern", "+.suffix.com"),
+              ("full", "exact.com"),
+              ("wildcard", "*.wild.com"),
+              ("pattern", "+.plus.com"),
+              ("pattern", ".subonly.com"),
+              ("wildcard", "sub.*.middle.com"),
+              ("full", "localhost"),
+          ], str(forms_got))
 
     # v2rayN: geosite / geoip round-trip through our own reader
     geo = doc.export_for_client("v2ray", "geosite")
@@ -154,8 +233,10 @@ def main():
     body = geosite_txt["bytes"].decode()
     check("geosite text keeps L1 only",
           "domain:a.com" in body and "cidr:10.0.0.0/8" in body and "GEOIP" not in body
-          and "domain:CN" not in body and "regexp:" not in body, body.replace("\n", " | ")[:80])
-    check("geosite text warns about skips", any("3 条规则" in w for w in geosite_txt["warnings"]),
+          and "domain:CN" not in body and "regexp:" not in body
+          and "*.w.com" not in body and "domain:*" not in body,
+          body.replace("\n", " | ")[:80])
+    check("geosite text warns about skips", any("4 条规则" in w for w in geosite_txt["warnings"]),
           str(geosite_txt["warnings"]))
 
     clash_list = mixed.export("list")

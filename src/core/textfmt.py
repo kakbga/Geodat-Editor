@@ -119,6 +119,81 @@ def _clash_entry(line: str) -> dict:
     return model.parse_clash_rule(line)
 
 
+# ------------------------------------------------- mihomo rule-provider values
+
+_DOMAIN_LABEL_RE = re.compile(r"^[a-z0-9_\-]+$")
+
+
+def mihomo_domain_value(value: str) -> str | None:
+    """Normalise one item of a mihomo `behavior: domain` provider.
+
+    The syntax follows mihomo's DomainSetBuilder:
+
+      example.com        exact match
+      +.example.com      the domain itself and all subdomains
+      .example.com       subdomains only (the apex is not matched)
+      *.example.com      `*` matches exactly one label, at any position
+
+    Returns None for values that are not valid domain patterns (or for
+    combinations RuleForge cannot represent faithfully).
+    """
+    text = (value or "").strip().lower()
+    if not text or text.endswith(".") or any(ch in text for ch in " \t\r\n,"):
+        return None
+    prefix, body = "", text
+    if text.startswith("+."):
+        prefix, body = "+.", text[2:]
+    elif text.startswith("."):
+        prefix, body = ".", text[1:]
+    if not body:
+        return None
+    labels = body.split(".")
+    has_wildcard = False
+    for label in labels:
+        if not label:
+            return None
+        if label == "*":
+            has_wildcard = True
+            continue
+        if "*" in label or "+" in label:
+            return None
+        if not _DOMAIN_LABEL_RE.match(label):
+            return None
+    if prefix and has_wildcard:
+        # `+.*.example.com` and `.*.example.com` have depth-dependent
+        # semantics that our simple pattern type cannot express.
+        return None
+    return prefix + ".".join(labels)
+
+
+def mihomo_domain_entry(entry: dict) -> str | None:
+    """Render an entry as a mihomo domain-provider payload item, or None."""
+    etype = entry.get("type")
+    value = entry.get("value", "")
+    if etype in ("domain", "domain2"):
+        if "*" in value or "+" in value:
+            return None
+        value = "+." + value
+    elif etype in ("full", "dotless"):
+        if "*" in value or "+" in value:
+            return None
+    elif etype not in ("pattern", "wildcard"):
+        return None
+    return mihomo_domain_value(value)
+
+
+def parse_mihomo_domain_line(line: str) -> dict:
+    """Turn one mihomo `behavior: domain` payload item into an entry."""
+    value = mihomo_domain_value(line)
+    if value is None:
+        raise ValueError(f"不是有效的 Mihomo 域名集规则: {line[:60]}")
+    if value.startswith(("+.", ".")):
+        return model.normalize_entry({"type": "pattern", "value": value})
+    if any(label == "*" for label in value.split(".")):
+        return model.normalize_entry({"type": "wildcard", "value": value})
+    return model.normalize_entry({"type": "full", "value": value})
+
+
 def looks_like_regex(text: str) -> bool:
     if "," in text:
         return False
@@ -154,6 +229,7 @@ def parse_text(data: bytes, name: str = "") -> dict:
     # its bare lines are exact matches, not suffixes
     pattern_style = style == "domain" and any(
         line.lower().startswith(("+.", "*.")) or (line.startswith(".") and len(line) > 1)
+        or model.pattern_has_wildcard(line)
         for line in lines[:500])
     entries = []
     invalid = 0
@@ -229,12 +305,16 @@ def _geosite_line(entry: dict) -> str:
     if etype in ("rule", "logic"):
         line = value
     elif etype == "pattern":
-        if value.startswith("+."):
+        if model.pattern_has_wildcard(value):
+            line = ""
+        elif value.startswith("+."):
             line = "domain:" + value[2:]
-        elif value.startswith("*."):
-            line = "domain:" + value
+        elif value.startswith("."):
+            line = ""
         else:
             line = "full:" + value
+    elif etype == "wildcard":
+        line = ""
     elif etype == "full":
         line = "full:" + value
     elif etype == "keyword":
@@ -247,7 +327,7 @@ def _geosite_line(entry: dict) -> str:
         line = "cidr:" + value
     else:
         line = "domain:" + value
-    if attrs:
+    if line and attrs:
         line = f"{line} {attrs}"
     return line
 
@@ -269,7 +349,7 @@ def _typed_line(entry: dict) -> str:
 
 # what each plain-text dialect can express without losing meaning
 GEOSITE_TEXT_TYPES = {"domain", "domain2", "full", "keyword", "dotless",
-                      "pattern", "wildcard", "cidr"}
+                      "pattern", "cidr"}
 CLASH_TEXT_TYPES = {"domain", "domain2", "full", "keyword", "dotless", "wildcard",
                     "pattern", "cidr", "geosite", "geoip", "rule-set", "process",
                     "port", "network", "logic", "rule"}
@@ -341,20 +421,50 @@ def parse_yaml(data: bytes, name: str = "") -> dict:
         raise TextError("YAML 结构不受支持")
     if not isinstance(rules, list):
         raise TextError("YAML 中缺少 payload / rules 列表")
-    entries = []
+
+    lines: list[str] = []
     invalid = 0
     for item in rules:
         if not isinstance(item, str):
             invalid += 1
             continue
         line = item.strip()
-        if not line:
-            continue
+        if line:
+            lines.append(line)
+
+    # A payload without commas is either a mihomo domain/ipcidr provider or a
+    # legacy geosite-style list.  Decide once for the whole list so bare values
+    # keep one meaning.
+    clash_style = any("," in line for line in lines)
+    geosite_style = any(line.lower().startswith(GEOSITE_PREFIXES)
+                        or model.ATTR_TOKEN_RE.search(line) for line in lines)
+    ip_lines = [line for line in lines if model.is_ipish(line)]
+    domain_lines = [line for line in lines if mihomo_domain_value(line) is not None]
+    if clash_style:
+        style = "clash"
+    elif geosite_style:
+        style = "geosite"
+    elif lines and len(ip_lines) == len(lines):
+        style = "cidr"
+    elif not ip_lines and domain_lines:
+        style = "domain-set"
+    else:
+        style = "geosite"
+
+    entries = []
+    for line in lines:
         try:
-            if "," in line:
-                entry = model.parse_clash_rule(line)
-                if entry.get("type") == "rule" and not entry.get("value"):
-                    raise ValueError("empty")
+            if style == "domain-set":
+                entry = parse_mihomo_domain_line(line)
+            elif style == "cidr":
+                entry = model.normalize_entry({"type": "cidr", "value": line})
+            elif style == "clash":
+                if "," in line:
+                    entry = model.parse_clash_rule(line)
+                    if entry.get("type") == "rule" and not entry.get("value"):
+                        raise ValueError("empty")
+                else:
+                    entry = model.normalize_entry(_geosite_entry(line))
             else:
                 entry = model.normalize_entry(_geosite_entry(line))
             entries.append(entry)
@@ -368,7 +478,12 @@ def parse_yaml(data: bytes, name: str = "") -> dict:
     types = {e.get("type") for e in entries}
     kind = "rules"
     if "rule" not in types:
-        kind = "ipcidr-set" if types <= {"cidr"} else "geosite"
+        if types <= {"cidr"}:
+            kind = "ipcidr-set"
+        elif style == "domain-set":
+            kind = "domain-set"
+        else:
+            kind = "geosite"
     return {
         "kind": kind,
         "categories": [{"name": _stem(name) or "rules", "entries": entries}],
@@ -388,8 +503,8 @@ def export_yaml(doc: dict) -> tuple[str, list[str]]:
                 continue
             rule = model.clash_rule_for(entry)
             if not rule:
-                label = model.TYPE_META.get(entry.get("type"), {}).get("label", "?")
-                warnings.append(f"YAML 无法表示 {label} 规则，已跳过")
+                label = label_of(entry.get("type"))
+                skipped[label] = skipped.get(label, 0) + 1
                 continue
             lines.append("  - " + _yaml_scalar(rule))
     text = "payload:\n" + "\n".join(lines) + ("\n" if lines else "")
@@ -397,6 +512,50 @@ def export_yaml(doc: dict) -> tuple[str, list[str]]:
         raise TextError("没有可导出的内容")
     warnings.extend(_skip_warnings("YAML", skipped))
     return text, warnings
+
+
+def export_yaml_provider(doc: dict, behavior: str) -> tuple[str, list[str]]:
+    """YAML rule-provider for mihomo `behavior: domain` / `ipcidr`.
+
+    Unlike `export_yaml` (classical rules), the payload items here are plain
+    values: `+.example.com`, `example.com`, `*.example.com` or a CIDR.
+    """
+    warnings: list[str] = []
+    lines: list[str] = []
+    skipped: dict[str, int] = {}
+    dotless = 0
+    for cat in doc["categories"]:
+        for entry in cat["entries"]:
+            etype = entry.get("type")
+            if behavior == "domain":
+                value = mihomo_domain_entry(entry)
+                if value is None:
+                    label = label_of(etype)
+                    skipped[label] = skipped.get(label, 0) + 1
+                    continue
+                if etype == "dotless":
+                    dotless += 1
+            elif behavior == "ipcidr":
+                if etype != "cidr":
+                    label = label_of(etype)
+                    skipped[label] = skipped.get(label, 0) + 1
+                    continue
+                try:
+                    value = model.normalize_cidr(entry.get("value", ""))
+                except ValueError:
+                    label = label_of(etype)
+                    skipped[label] = skipped.get(label, 0) + 1
+                    continue
+            else:
+                raise TextError(f"不支持的 Mihomo 规则集类型: {behavior}")
+            lines.append("  - " + _yaml_scalar(value))
+    if not lines:
+        raise TextError("没有可导出的内容")
+    target = {"domain": "YAML(domain)", "ipcidr": "YAML(ipcidr)"}[behavior]
+    warnings.extend(_skip_warnings(target, skipped))
+    if dotless:
+        warnings.append(f"DOTLESS 在 Mihomo 域名集中按精确域名写出（{dotless} 条）")
+    return "payload:\n" + "\n".join(lines) + "\n", warnings
 
 
 def _strip_bullet(value: str) -> str:
@@ -471,10 +630,12 @@ def export_qx(doc: dict) -> tuple[str, list[str]]:
             if etype == "cidr":
                 token = "ip6-cidr" if ":" in value else "ip-cidr"
             elif etype == "pattern":
-                if value.startswith("+."):
-                    token, value = "host-suffix", value[2:]
-                elif value.startswith("*."):
+                if model.pattern_has_wildcard(value):
                     token = None
+                elif value.startswith("."):
+                    token = None
+                elif value.startswith("+."):
+                    token, value = "host-suffix", value[2:]
                 else:
                     token = "host"
             if not token:
@@ -495,10 +656,12 @@ def export_surge(doc: dict) -> tuple[str, list[str]]:
             if etype == "cidr":
                 token = "IP-CIDR6" if ":" in value else "IP-CIDR"
             elif etype == "pattern":
-                if value.startswith("+."):
-                    token, value = "DOMAIN-SUFFIX", value[2:]
-                elif value.startswith("*."):
+                if model.pattern_has_wildcard(value) and not value.startswith("+."):
                     token = "DOMAIN-WILDCARD"
+                elif value.startswith("+.") and not model.pattern_has_wildcard(value):
+                    token, value = "DOMAIN-SUFFIX", value[2:]
+                elif value.startswith(".") or model.pattern_has_wildcard(value):
+                    token = None
                 else:
                     token = "DOMAIN"
             elif etype in ("rule", "logic"):

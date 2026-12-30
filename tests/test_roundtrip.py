@@ -49,6 +49,16 @@ def canonical_checks():
           f"{canonical(wildcard)} vs {canonical(regex)}")
     check("ordinary regex stays distinct", canonical(plain_regex) != canonical(wildcard),
           str(canonical(plain_regex)))
+    subdomain = {"type": "pattern", "value": ".onlysub.com"}
+    sub_regex = {"type": "regexp", "value": r"^(?:[^.]+\.)+onlysub\.com$"}
+    midpattern = {"type": "pattern", "value": "sub.*.example.com"}
+    midregex = {"type": "regexp", "value": r"^sub\.[^.]+\.example\.com$"}
+    check("subdomain-only pattern == DAT regex",
+          canonical(subdomain) == canonical(sub_regex),
+          f"{canonical(subdomain)} vs {canonical(sub_regex)}")
+    check("mid wildcard pattern == DAT regex",
+          canonical(midpattern) == canonical(midregex),
+          f"{canonical(midpattern)} vs {canonical(midregex)}")
 
     check("domain2 equals suffix", canonical({"type": "domain2", "value": "x.com"})
           == canonical({"type": "domain", "value": "x.com"}), "")
@@ -91,6 +101,25 @@ def main():
         fh.write("alpha.com\nbeta.com\n10.20.30.0/24\n")
     result = run(plain)
     check("plain value list keeps IPs", result.returncode == 0, result.stdout.strip()[-140:])
+
+    # the new mihomo YAML provider forms (domain: .x / mid-* ; ipcidr)
+    provider = os.path.join(work, "provider.yaml")
+    with open(provider, "w", encoding="utf-8") as fh:
+        fh.write('payload:\n'
+                 '  - "+.suffix.com"\n'
+                 '  - "exact.com"\n'
+                 '  - ".subonly.com"\n'
+                 '  - "sub.*.example.com"\n'
+                 '  - "*.star.com"\n')
+    ip_provider = os.path.join(work, "ip-provider.yaml")
+    with open(ip_provider, "w", encoding="utf-8") as fh:
+        fh.write('payload:\n  - "10.0.0.0/8"\n  - "2001:db8::/32"\n')
+    result = run(provider, ip_provider)
+    check("yaml provider round-trips", result.returncode == 0,
+          result.stdout.strip().splitlines()[-1:])
+    check("yaml provider has no BUG/ERROR",
+          "BUG" not in result.stdout and "ERROR" not in result.stdout,
+          result.stdout.strip()[-160:])
 
     for name in os.listdir(work):
         try:

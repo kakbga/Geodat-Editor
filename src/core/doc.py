@@ -406,6 +406,10 @@ class Document:
         if kind == "geosite":
             return model.normalize_entry(_geosite_entry(line))
 
+        # mihomo domain rule-provider values: +.x / .x / *.x / bare domain
+        if kind == "domain-set":
+            return textfmt.parse_mihomo_domain_line(line)
+
         # clash / qx / surge (and the YAML/text exports) share one token grammar
 
         entry = model.parse_clash_rule(line)
@@ -452,6 +456,8 @@ class Document:
     PASTE_PRESETS = {
         "mihomo:yaml-classical": "clash",
         "mihomo:yaml-rules": "clash",
+        "mihomo:yaml-domain": "domain-set",
+        "mihomo:yaml-ipcidr": "cidr",
         "mihomo:mrs-text": "clash",
         "v2ray:geosite-text": "geosite",
         "v2ray:geoip-text": "cidr",
@@ -704,6 +710,24 @@ class Document:
         if client == "mihomo":
             if fmt == "yaml-classical":
                 text, yaml_warnings = textfmt.export_yaml(doc_view)
+                warnings.extend(yaml_warnings)
+                if any(e.get("attrs") for e in entries):
+                    warnings.append("YAML payload 不保留 @属性，导入后会丢失")
+                payload = text.encode("utf-8")
+            elif fmt == "yaml-domain":
+                try:
+                    text, yaml_warnings = textfmt.export_yaml_provider(doc_view, "domain")
+                except textfmt.TextError as exc:
+                    raise DocError("没有可写入 mihomo 域名集的规则") from exc
+                warnings.extend(yaml_warnings)
+                if any(e.get("attrs") for e in entries):
+                    warnings.append("YAML payload 不保留 @属性，导入后会丢失")
+                payload = text.encode("utf-8")
+            elif fmt == "yaml-ipcidr":
+                try:
+                    text, yaml_warnings = textfmt.export_yaml_provider(doc_view, "ipcidr")
+                except textfmt.TextError as exc:
+                    raise DocError("没有可写入 mihomo IP 集的规则") from exc
                 warnings.extend(yaml_warnings)
                 if any(e.get("attrs") for e in entries):
                     warnings.append("YAML payload 不保留 @属性，导入后会丢失")

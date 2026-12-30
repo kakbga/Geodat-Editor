@@ -73,6 +73,16 @@ def main() -> int:
     mrs_back = mrs.read_mrs(mrs_blob)
     values = sorted(e["value"] for e in mrs_back["entries"])
     check("mrs domain roundtrip", "+.a.com" in values and "b.com" in values, values)
+    tricky_entries = [
+        {"type": "pattern", "value": "+.plus.com"},
+        {"type": "pattern", "value": ".subonly.com"},
+        {"type": "pattern", "value": "sub.*.wild.com"},
+    ]
+    tricky_back = mrs.read_mrs(mrs.write_mrs("domain", tricky_entries))
+    tricky_values = sorted(e["value"] for e in tricky_back["entries"])
+    check("mrs domain keeps .x and mid wildcard",
+          tricky_values == ["+.plus.com", ".subonly.com", "sub.*.wild.com"],
+          str(tricky_values))
 
     # ---- MRS ipcidr
     ipset = {"name": "i.mrs", "kind": "ipcidr-set", "format": "mrs", "categories": [
@@ -90,6 +100,25 @@ def main() -> int:
           and len(text_doc["categories"][0]["entries"]) == 2, text_doc["kind"])
     yaml_doc = detect.load_any(b'payload:\n  - "DOMAIN-SUFFIX,a.com"\n', "x.yaml")
     check("yaml parsing", yaml_doc["kind"] == "geosite", yaml_doc["kind"])
+    provider = detect.load_any(
+        b'payload:\n  - "+.a.com"\n  - "b.com"\n'
+        b'  - ".sub.a.com"\n  - "sub.*.a.com"\n', "provider.yaml")
+    provider_got = [(e["type"], e["value"]) for e in provider["categories"][0]["entries"]]
+    check("yaml domain provider parses",
+          provider["kind"] == "domain-set" and provider_got == [
+              ("pattern", "+.a.com"),
+              ("full", "b.com"),
+              ("pattern", ".sub.a.com"),
+              ("wildcard", "sub.*.a.com"),
+          ], f'{provider["kind"]} {provider_got}')
+    ip_provider = detect.load_any(
+        b'payload:\n  - "10.0.0.0/8"\n  - "2001:db8::/32"\n', "ip.yaml")
+    ip_provider_got = [(e["type"], e["value"]) for e in ip_provider["categories"][0]["entries"]]
+    check("yaml ipcidr provider parses",
+          ip_provider["kind"] == "ipcidr-set" and ip_provider_got == [
+              ("cidr", "10.0.0.0/8"),
+              ("cidr", "2001:db8::/32"),
+          ], f'{ip_provider["kind"]} {ip_provider_got}')
 
     # ---- document editing
     d = docmod.from_loaded(geosite_doc())

@@ -160,6 +160,11 @@ def run_checks():
     status, payload, _ = call("/api/export?client=mihomo&format=mrs-domain", raw=True)
     check("export mrs", status == 200 and payload[:4] == b"\x28\xb5\x2f\xfd",
           f"{len(payload) if status == 200 else 0} bytes")
+    status, payload, _ = call("/api/export?client=mihomo&format=yaml-domain", raw=True)
+    check("export yaml domain",
+          status == 200 and b'"+.googleapis.com"' in payload
+          and b'"www.google.com"' in payload and b"gstatic" not in payload,
+          f"{len(payload) if status == 200 else 0} bytes")
 
     # 8. new document + IPv4 normalisation
     status, data, _ = call("/api/new", {"kind": "geoip", "format": "dat", "name": "my-ip"},
@@ -184,6 +189,11 @@ def run_checks():
     call("/api/paste", {"cat": 0, "text": "104.16.0.0/13\n2606:4700::/32\n"}, method="POST")
     status, payload, _ = call("/api/export?client=mihomo&format=mrs-ipcidr", raw=True)
     check("mrs ipcidr export", status == 200 and payload[:4] == b"\x28\xb5\x2f\xfd",
+          f"{len(payload) if status == 200 else 0} bytes")
+    status, payload, _ = call("/api/export?client=mihomo&format=yaml-ipcidr", raw=True)
+    check("yaml ipcidr export",
+          status == 200 and b'"104.16.0.0/13"' in payload
+          and b'"2606:4700::/32"' in payload,
           f"{len(payload) if status == 200 else 0} bytes")
 
     status, data, _ = call("/api/close", {}, method="POST")

@@ -82,12 +82,24 @@ def main() -> int:
                           {"X-Filename": "geosite.dat"}, method="POST")["doc"]
                 check("frozen app parses geosite.dat", doc["stats"]["entries"] > 0, str(doc["stats"]))
 
-        api(51239, "/api/open", b"domain:a.com\nfull:b.com\n",
+        api(51239, "/api/open", b"domain:a.com\nfull:b.com\ncidr:10.0.0.0/8\n",
             {"X-Filename": "smoke.txt"}, method="POST")
         with urllib.request.urlopen("http://127.0.0.1:51239/api/export?client=mihomo&format=yaml-classical",
                                     timeout=60) as response:
             yaml_payload = response.read()
         check("frozen app exports yaml", b"payload" in yaml_payload, f"{len(yaml_payload)} bytes")
+        with urllib.request.urlopen("http://127.0.0.1:51239/api/export?client=mihomo&format=yaml-domain",
+                                    timeout=60) as response:
+            domain_payload = response.read()
+        check("frozen app exports yaml domain",
+              b'"+.a.com"' in domain_payload and b"10.0.0.0" not in domain_payload,
+              f"{len(domain_payload)} bytes")
+        with urllib.request.urlopen("http://127.0.0.1:51239/api/export?client=mihomo&format=yaml-ipcidr",
+                                    timeout=60) as response:
+            ip_payload = response.read()
+        check("frozen app exports yaml ipcidr",
+              b'"10.0.0.0/8"' in ip_payload and b"a.com" not in ip_payload,
+              f"{len(ip_payload)} bytes")
 
         req = urllib.request.Request("http://127.0.0.1:51239/api/export?client=mihomo&format=mrs-domain")
         with urllib.request.urlopen(req, timeout=180) as response:

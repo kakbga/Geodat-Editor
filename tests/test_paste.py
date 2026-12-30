@@ -137,6 +137,12 @@ def main():
     cases = [
         ("mihomo:yaml-classical", "DOMAIN-SUFFIX, a.com, no-resolve", ("domain", "a.com")),
         ("mihomo:yaml-rules", 'DOMAIN,b.com', ("full", "b.com")),
+        ("mihomo:yaml-domain", "+.p.com", ("pattern", "+.p.com")),
+        ("mihomo:yaml-domain", ".onlysub.p.com", ("pattern", ".onlysub.p.com")),
+        ("mihomo:yaml-domain", "*.wild.p.com", ("wildcard", "*.wild.p.com")),
+        ("mihomo:yaml-domain", "sub.*.mid.p.com", ("wildcard", "sub.*.mid.p.com")),
+        ("mihomo:yaml-domain", "exact.p.com", ("full", "exact.p.com")),
+        ("mihomo:yaml-ipcidr", "10.0.0.0/8", ("cidr", "10.0.0.0/8")),
         ("qx:list", "host-keyword, ads, REJECT", ("keyword", "ads")),
         ("surge:list", "DOMAIN-SUFFIX,c.com", ("domain", "c.com")),
         ("surge:conf", "DOMAIN,d.com", ("full", "d.com")),
@@ -158,6 +164,14 @@ def main():
     check("preset strips yaml bullet+quotes",
           items and (items[0]["type"], items[0]["value"]) == ("domain", "y.com"),
           str(items[:1]))
+
+    provider_doc = docmod.new_document("domain-set", "yaml", "provider-preset")
+    result = provider_doc.paste(
+        0, 'payload:\n  - "+.p.com"\n  - "q.com"\n', preset="mihomo:yaml-domain")
+    check("yaml domain preset skips header and quotes",
+          result["added"] == 2 and not result["invalid"]
+          and types_of(provider_doc) == [("pattern", "+.p.com"), ("full", "q.com")],
+          f'{result["added"]} {types_of(provider_doc)}')
 
     # a whole mihomo rule-provider payload block (with header and quoted lines)
     yaml_block = "\n".join([

@@ -51,7 +51,7 @@
 | 能力 | 说明 |
 |---|---|
 | 多格式解析 | `geosite.dat` / `geoip.dat`（protobuf，支持 gzip）、Mihomo `.mrs`（zstd + domain/ipcidr）、`.txt` / `.list`、`.yaml` / `.yml` |
-| 导出 | DAT / MRS / TXT / LIST / YAML，可按客户端选格式，范围可选全部、当前分类或已勾选的多个分类 |
+| 导出 | DAT / MRS / TXT / LIST / YAML（classical / domain / ipcidr），可按客户端选格式，范围可选全部、当前分类或已勾选的多个分类 |
 | 打开方式 | 拖放、文件选择、URL 下载、批量粘贴 |
 | 原地编辑 | 双击规则内容或分类名直接改；✏️ 重命名分类 |
 | 反查 | 输入域名或 IP，列出当前文件里所有会命中的规则，一键定位 |
@@ -71,7 +71,7 @@
 | `.mrs`（ipcidr） | ✅ | ✅ | 写入时合并相邻网段 |
 | `.txt` | ✅ | ✅ | geosite 语法、规则行、纯值列表都能读 |
 | `.list` | ✅ | ✅ | Clash / QuantumultX / Surge 规则行 |
-| `.yaml` / `.yml` | ✅ | ✅ | rule-provider 的 `payload` / `rules` |
+| `.yaml` / `.yml` | ✅ | ✅ | mihomo rule-provider 的 `payload` / `rules`（classical / domain / ipcidr） |
 
 MRS 只支持 domain / ipcidr 两种 behavior；classical 的 `.mrs` 会明确报不支持。
 
@@ -189,7 +189,7 @@ YAML 结构不对、文本里没有能识别的规则等）。
     YAML 的 `- `、单双引号（含全角）、`payload:` / `rules:` 头部行都会被忽略，
     所以整个 rule-provider 或 `[Rule]` 段可以直接整段贴进来
   - 正则里的逗号会保留（`^a{1,2}$`），行尾多余的逗号会被丢掉
-- **按客户端格式**：与导出对话框一一对应 —— Mihomo YAML（classical / rules）、v2ray geosite 规则行、
+- **按客户端格式**：与导出对话框一一对应 —— Mihomo YAML（classical / rules / domain / ipcidr）、v2ray geosite 规则行、
   v2ray geoip IP 段、QuantumultX `.list`、Surge `.list` / `.conf`、TXT 规则行 / 纯域名列表
 - **指定类型**：选 16 种类型之一，每行都按该类型写入 —— 整行规则只取它的值列
   （`DOMAIN,example.com` → `example.com`），裸值（含带逗号的正则）原样使用，geosite 前缀上的
@@ -239,6 +239,8 @@ YAML 结构不对、文本里没有能识别的规则等）。
 | 客户端 | 格式 | 说明 |
 |---|---|---|
 | **Mihomo / Meta**（默认） | YAML · classical | `behavior: classical` + `format: yaml`，保留全部类型（含 GEOSITE / RULE-SET / AND） |
+| | YAML · domain | `behavior: domain` + `format: yaml`，只写域名（`+.x` / `x` / `.x` / `*.x`） |
+| | YAML · ipcidr | `behavior: ipcidr` + `format: yaml`，只写 IP 段 |
 | | MRS · domain | `behavior: domain` + `format: mrs`，只写域名原子 |
 | | MRS · ipcidr | `behavior: ipcidr` + `format: mrs`，只写 IP 段 |
 | **v2rayN / Xray** | geosite.dat | 域名分类数据，`GEOSITE,xxx` 引用 |
@@ -255,9 +257,12 @@ YAML 结构不对、文本里没有能识别的规则等）。
 
 | 格式 | 能表达 | 会跳过 |
 |---|---|---|
-| YAML（classical）/ `.list` | 除 `DOMAIN-REGEX` 外的 15 种（`DOMAIN2` 按后缀写出） | 正则 |
-| `geosite.dat` / `geoip.dat` | **全部 L1 原子（含正则）**；wildcard 写成等价正则 | GEOSITE / GEOIP / RULE-SET / PROCESS / PORT / NETWORK / LOGIC / RULE |
-| `.mrs`（domain） | 域名后缀 / 精确 / 通配 | KEYWORD / REGEX / 引用 / IP |
+| YAML（classical）/ `.list` | 除 `DOMAIN-REGEX` 和子域型 PATTERN（`.x`）外（`DOMAIN2` 按后缀写出） | 正则 / 子域型 PATTERN |
+| YAML（domain） | 域名后缀 `+.x` / 精确 `x` / 子域 `.x` / 单层通配 `*.x`（`*` 可在任意一层）；DOTLESS 按精确域名写出 | KEYWORD / REGEX / IP / 引用 / 逻辑与规则行 |
+| YAML（ipcidr） | IP 段 | 域名类 |
+| geosite 文本（`.txt`） | 域名后缀 / 精确 / 关键字 / DOTLESS / IP；`+.x` 与裸 PATTERN 分别写成 `domain:` / `full:` | 正则 / WILDCARD / 带 `*` 或 `.x` 的 PATTERN / 引用 |
+| `geosite.dat` / `geoip.dat` | **全部 L1 原子（含正则）**；wildcard 与 `.x` 写成等价正则 | GEOSITE / GEOIP / RULE-SET / PROCESS / PORT / NETWORK / LOGIC / RULE |
+| `.mrs`（domain） | 域名后缀 / 精确 / 子域 / 单层通配 | KEYWORD / REGEX / 引用 / IP |
 | `.mrs`（ipcidr） | IP 段 | 域名类 |
 | QX `.list` | host-suffix / host / host-keyword / ip-cidr / geoip | 正则 / WILDCARD / GEOSITE / RULE-SET / 等 |
 | Surge `.list` / `.conf` | 大写 token 家族 | DOTLESS / GEOSITE / NETWORK / PORT / 等 |
@@ -513,20 +518,20 @@ dist\RuleForge_<版本>_x64-portable.zip   便携版
 
 | 脚本 | 检查项 | 覆盖 |
 |---|---|---|
-| `test_core.py` | 30 | 编解码、文档编辑、检测、导出、性能 |
-| `test_types.py` | 61 | 16 种类型与 Clash/QX token 往返 |
+| `test_core.py` | 33 | 编解码、文档编辑、检测、导出、性能 |
+| `test_types.py` | 66 | 16 种类型与 Clash/QX token 往返 |
 | `test_version.py` | 18 | 版本号单一来源与各处一致性 |
 | `test_conversions.py` | 24 | 格式互转矩阵、文本文件噪音清理 |
-| `test_clients.py` | 32 | 按客户端导出、策略列、跳过提示 |
-| `test_paste.py` | 60 | 批量粘贴矩阵、引号/注释/段头、裸值分类、指定类型、性能 |
+| `test_clients.py` | 41 | 按客户端导出、策略列、跳过提示 |
+| `test_paste.py` | 67 | 批量粘贴矩阵、引号/注释/段头、裸值分类、指定类型、性能 |
 | `test_qx_list.py` | 11 | QuantumultX `.list` |
 | `test_strings.py` | 25 | 界面文案键一致性 |
 | `test_tabs.py` | 9 | 多文件标签页 API |
-| `test_api.py` | 21 | HTTP 接口端到端（自带服务器） |
-| `test_roundtrip.py` | 11 | 往返自检、wildcard/正则/别名/MATCH 等价 |
-| `verify_packaged.py` | 11 | 冻结版启动、样例解析、便携包安装/卸载 |
+| `test_api.py` | 23 | HTTP 接口端到端（自带服务器） |
+| `test_roundtrip.py` | 15 | 往返自检、wildcard/正则/别名/MATCH 等价 |
+| `verify_packaged.py` | 13 | 冻结版启动、样例解析、便携包安装/卸载 |
 
-全部通过（共 313 项检查）。单独跑：
+全部通过（共 345 项检查）。单独跑：
 
 ```powershell
 python tests\test_core.py

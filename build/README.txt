@@ -9,7 +9,7 @@ RuleForge 规则文件编辑器
 * V2Ray / Xray   geosite.dat / geoip.dat   （protobuf，可 gzip）
 * Mihomo 规则集   .mrs                      （zstd + domain / ipcidr 二进制）
 * 纯文本         .txt / .list              （geosite 语法、Clash 规则行、域名列表、CIDR 列表）
-* YAML           .yaml / .yml              （rule-provider 的 payload / rules）
+* YAML           .yaml / .yml              （mihomo rule-provider：classical / domain / ipcidr）
 
 安装
 ----
@@ -51,6 +51,9 @@ RuleForge 规则文件编辑器
 ----------------
 * mihomo / Clash.Meta（默认）
     - YAML · classical    behavior: classical + format: yaml，保留全部类型
+    - YAML · domain       behavior: domain + format: yaml，只写域名
+                          （+.x 含子域 / .x 仅子域 / *.x 单层通配 / x 精确）
+    - YAML · ipcidr       behavior: ipcidr + format: yaml，只写 IP 段
     - MRS · domain        behavior: domain + format: mrs，只写域名
     - MRS · ipcidr        behavior: ipcidr + format: mrs，只写 IP 段
 * v2rayN / Xray
@@ -91,7 +94,7 @@ RuleForge 只产出规则集文件，策略请写在主配置里，例如：
 --------
 * 超过 30 MB 的文件会先确认，超过 200 MB 直接拒绝
 * 一次最多复制 500000 条，超出会提示只复制了前 500000 条
-* .mrs 只能保存域名后缀 / 精确 / 通配和 IP 段，keyword / regexp / dotless 会跳过并提示
+* .mrs 只能保存域名后缀 / 精确 / 子域 / 单层通配和 IP 段，keyword / regexp / dotless 会跳过并提示
 * classical 类型的 .mrs 不支持解析（mihomo 本身也不支持）
 * geosite 的 @属性 只在 DAT / TXT 中保留，YAML / MRS / QX 不承载
 * 导出是「另存」，不会覆盖原文件

@@ -126,9 +126,14 @@ def _pattern_keys(pattern: str) -> list[str]:
     if text.startswith("*."):
         parts = _pattern_parts(text[2:])
         keys = [".".join(["*"] + parts)]
-    elif text.startswith("+.") or text.startswith("."):
+    elif text.startswith("+."):
         base = _pattern_parts(text)
-        keys = [".".join(base), "+." + ".".join(base)]
+        joined = ".".join(base)
+        keys = [joined, "+." + joined]
+    elif text.startswith("."):
+        # `.x` means subdomains only; the set stores just the wildcard key
+        base = _pattern_parts(text)
+        keys = ["+." + ".".join(base)]
     else:
         keys = [".".join(_pattern_parts(text))]
     return [key[::-1] for key in keys]
@@ -239,14 +244,24 @@ def _domain_patterns_to_entries(raw_keys: list[str]) -> list[dict]:
     wildcard: set[str] = set()
     for key in raw_keys:
         if key.endswith("+"):
-            suffix.add(key[:-1][::-1].lstrip(".").lower())
-        elif key.endswith("*"):
-            wildcard.add(key[::-1].lower())
+            base = key[:-1][::-1].lstrip(".").lower()
+            if base:
+                suffix.add(base)
+            continue
+        value = key[::-1].lower()
+        if not value:
+            continue
+        if any(part == "*" for part in value.split(".")):
+            wildcard.add(value)
         else:
-            exact.add(key[::-1].lower())
-    for base in suffix:
-        exact.discard(base)
-    entries = [{"type": "pattern", "value": f"+.{base}"} for base in sorted(suffix)]
+            exact.add(value)
+    entries = []
+    for base in sorted(suffix):
+        if base in exact:
+            exact.discard(base)
+            entries.append({"type": "pattern", "value": f"+.{base}"})
+        else:
+            entries.append({"type": "pattern", "value": f".{base}"})
     entries += [{"type": "pattern", "value": item} for item in sorted(wildcard)]
     entries += [{"type": "pattern", "value": item} for item in sorted(exact)]
     return entries
@@ -413,7 +428,7 @@ def write_mrs(behavior: str, entries: list[dict]) -> bytes:
             elif etype == "domain2":
                 patterns.append("+." + value)
             elif etype == "wildcard":
-                patterns.append(value if value.startswith("*.") else "*." + value)
+                patterns.append(value)
         if not patterns:
             raise MrsError("没有可写入 mihomo 的域名规则（仅支持域名/后缀/通配）")
         payload = _build_domain_bin(patterns)

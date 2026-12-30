@@ -23,7 +23,7 @@ const TYPE_META = {
   regexp:   { label: 'DOMAIN-REGEX', cls: 't-l1', group: 'L1', hint: '匹配域名的正则表达式' },
   dotless:  { label: 'DOTLESS', cls: 't-l1', group: 'L1', hint: '无点主机名，如 localhost' },
   wildcard: { label: 'DOMAIN-WILDCARD', cls: 't-l1', group: 'L1', hint: '单层通配，如 *.example.com' },
-  pattern:  { label: 'PATTERN', cls: 't-l1', group: 'L1', hint: 'mihomo 写法：+.example.com / *.example.com / example.com' },
+  pattern:  { label: 'PATTERN', cls: 't-l1', group: 'L1', hint: 'mihomo 写法：+.example.com（含子域）/ .example.com（仅子域）/ *.example.com（单层）/ example.com（精确）' },
   cidr:     { label: 'IP-CIDR', cls: 't-l1', group: 'L1', hint: 'IP 段，如 10.0.0.0/8 或 2001:db8::/32' },
   geosite:  { label: 'GEOSITE', cls: 't-l2', group: 'L2', hint: 'geosite 代码，如 cn / category-ads' },
   geoip:    { label: 'GEOIP', cls: 't-l2', group: 'L2', hint: '国家/地区代码，如 CN' },
@@ -42,7 +42,7 @@ const TYPE_ALIASES = {
   regexp:   'mihomo DOMAIN-REGEX · QX host-regex · Surge / Shadowrocket DOMAIN-REGEX · v2rayN regexp: · sing-box domain_regex',
   dotless:  'v2rayN dotless:（geosite Plain 无点主机名）',
   wildcard: 'mihomo DOMAIN-WILDCARD · Surge / Shadowrocket DOMAIN-WILDCARD',
-  pattern:  'mihomo 写法：+.x / *.x / x',
+  pattern:  'mihomo 写法：+.x / .x / *.x / x',
   cidr:     'mihomo IP-CIDR / IP-CIDR6 · QX ip-cidr / ip6-cidr · Surge / Shadowrocket IP-CIDR · sing-box ip_cidr',
   geosite:  'mihomo GEOSITE · v2rayN geosite.dat 里的分类',
   geoip:    'mihomo GEOIP · QX geoip · Surge / Shadowrocket GEOIP · v2rayN geoip.dat',
@@ -1801,7 +1801,7 @@ async function openPasteModal() {
   const modeHint = {
     rule: '每行一条 Clash 规则，例如 DOMAIN-SUFFIX,example.com,PROXY',
     cidr: '每行一个 IP/CIDR，例 IPv4 会自动补全前缀',
-    pattern: '每行一个域名模式：+.example.com / *.example.com / example.com',
+    pattern: '每行一个域名模式：+.example.com（含子域）/ .example.com（仅子域）/ *.example.com（单层）/ example.com（精确）',
     geosite: '每行一条：裸域名 / domain:x / DOMAIN-SUFFIX,x / 10.0.0.0/8 都可以',
     domain: '每行一个域名',
   };

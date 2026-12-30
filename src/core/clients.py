@@ -8,6 +8,10 @@ CLIENTS = [
         "formats": [
             {"key": "yaml-classical", "label": "YAML · classical（通用的）", "ext": ".yaml",
              "desc": "config 里写 behavior: classical + format: yaml", "policy": "none"},
+            {"key": "yaml-domain", "label": "YAML · domain（域名集）", "ext": ".yaml",
+             "desc": "behavior: domain + format: yaml，只写域名", "policy": "none"},
+            {"key": "yaml-ipcidr", "label": "YAML · ipcidr（IP 集）", "ext": ".yaml",
+             "desc": "behavior: ipcidr + format: yaml，只写 IP 段", "policy": "none"},
             {"key": "mrs-domain", "label": "MRS · domain（域名集）", "ext": ".mrs",
              "desc": "behavior: domain + format: mrs", "policy": "none"},
             {"key": "mrs-ipcidr", "label": "MRS · ipcidr（IP 集）", "ext": ".mrs",
@@ -87,6 +91,8 @@ def default_format(client_key: str) -> str:
 PASTE_TABLE = [
     ("mihomo", "yaml-classical", "YAML · classical（payload 行）"),
     ("mihomo", "yaml-rules", "YAML · rules（规则行）"),
+    ("mihomo", "yaml-domain", "YAML · domain（域名集）"),
+    ("mihomo", "yaml-ipcidr", "YAML · ipcidr（IP 集）"),
     ("v2ray", "geosite-text", "geosite 规则行（domain:x / full:x）"),
     ("v2ray", "geoip-text", "geoip IP 段（10.0.0.0/8）"),
     ("qx", "list", "规则集（.list，host-suffix）"),
